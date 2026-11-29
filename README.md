@@ -61,14 +61,23 @@ BPIC17-Analyzer/
 │   ├── exercise_11_7_ab.py
 │   ├── exercise_11_7_ce.py
 │   ├── exercise_11_15_18.py
-│   └── exercise_11_22.py
+│   ├── exercise_11_22.py
+│   ├── alpha_miner.py
+│   ├── inductive_miner.py
+│   ├── soundness.py
+│   ├── petri_net_viz.py
+│   └── petri_net_viewer.py
 └── tests/
     ├── test_importer.py
     ├── test_overview.py
     ├── test_exercise_11_7_ab.py
     ├── test_exercise_11_7_ce.py
     ├── test_exercise_11_15_18.py
-    └── test_exercise_11_22.py
+    ├── test_exercise_11_22.py
+    ├── test_alpha_miner.py
+    ├── test_inductive_miner.py
+    ├── test_soundness.py
+    └── test_petri_net_viz.py
 ```
 
 Keterangan:
@@ -114,6 +123,18 @@ Windows Command Prompt:
 pip install -r requirements.txt
 ```
 
+### 5. Instal Graphviz (wajib untuk visualisasi Petri net)
+
+Visualisasi Petri net (F10) memakai visualizer bawaan PM4Py yang dirender oleh **Graphviz** (program `dot`). Graphviz adalah program sistem, bukan paket pip, sehingga perlu dipasang terpisah.
+
+Windows:
+
+```powershell
+winget install --id Graphviz.Graphviz -e
+```
+
+Pastikan folder `C:\Program Files\Graphviz\bin` ada di PATH, lalu buka ulang terminal dan cek dengan `dot -V`. Jika `dot` belum masuk PATH, aplikasi tetap mencoba folder instalasi standar tersebut secara otomatis. Jika Graphviz belum terpasang sama sekali, panel visualisasi menampilkan pesan kesalahan beserta cara instalasinya. Sistem operasi lain: lihat https://graphviz.org/download/.
+
 ## Menjalankan Aplikasi
 
 Jalankan perintah berikut dari direktori utama proyek:
@@ -142,6 +163,13 @@ Beberapa ketentuan yang digunakan dalam pengembangan aplikasi:
 - Pengulangan aktivitas hanya dihitung berdasarkan lifecycle complete sesuai ketentuan soal.
 - Analisis same resource mensyaratkan resource yang sama dan teridentifikasi.
 - Analisis eventually follows memperhatikan urutan event dalam trace, tanpa mengharuskan kedua event bersebelahan.
+
+### Visualisasi Petri Net — F10 (Annis)
+
+- Modul `modules/petri_net_viz.py` merender Petri net hasil discovery memakai `pm4py.visualization.petri_net` (variant tanpa dekorasi) dan Graphviz. Discovery tidak dijalankan ulang; viewer hanya menerima `net`, `initial_marking`, dan `final_marking` dari modul Alpha Miner / Inductive Miner.
+- Modul `modules/petri_net_viewer.py` berisi panel viewer yang sama untuk halaman Alpha Miner dan Inductive Miner: zoom in/out (tombol atau Ctrl + scroll), Fit, 100%, geser dengan drag, serta ekspor PNG dan SVG.
+- Notasi: place = lingkaran, transition = kotak berlabel, transisi τ (silent) = kotak hitam, arc = panah, ● = token initial marking, ■ = final marking. Panel juga menampilkan jumlah place, transition (berlabel dan τ), arc, serta nama place pada initial dan final marking.
+- Render dijalankan di background thread dan waktunya dicatat terpisah dari waktu discovery. Saat discovery baru dimulai, gagal, atau dataset diganti, gambar lama dikosongkan agar tidak tampil sebagai hasil baru.
 
 ## Pengujian
 
