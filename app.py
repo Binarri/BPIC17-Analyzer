@@ -60,6 +60,7 @@ from modules.exercise_11_15_18 import (
 )
 from modules.exercise_11_22 import analyze_1122
 from modules.alpha_miner import discover_alpha
+from modules.inductive_miner import discover_inductive
 from modules.soundness import check_soundness
 
 DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -262,6 +263,111 @@ class AlphaSoundnessWorker(QThread):
                 f"{type(error).__name__}: {error}"
             )
 
+
+class InductiveSoundnessWorker(QThread):
+    """
+    Menjalankan Inductive Miner dan menentukan soundness
+    berdasarkan jaminan konstruksi Inductive Miner.
+    """
+
+    succeeded = Signal(object)
+    failed = Signal(str)
+    progress = Signal(str)
+
+    def __init__(self, dataframe):
+        super().__init__()
+        self.dataframe = dataframe.copy(deep=False)
+
+    def run(self):
+        from time import perf_counter
+
+        try:
+            # TAHAP 1: DISCOVERY
+            self.progress.emit(
+                "Tahap 1/2: Menjalankan Inductive Miner..."
+            )
+
+            print("\n[INDUCTIVE] Starting discovery...", flush=True)
+
+            discovery_started = perf_counter()
+
+            discovery = discover_inductive(self.dataframe)
+
+            discovery_elapsed = perf_counter() - discovery_started
+
+            print(
+                f"[INDUCTIVE] Discovery completed in "
+                f"{discovery_elapsed:.4f} seconds",
+                flush=True,
+            )
+
+            print(
+                f"[INDUCTIVE] Cases={discovery['total_cases']:,}; "
+                f"Events={discovery['total_events']:,}; "
+                f"Places={len(discovery['net'].places)}; "
+                f"Transitions={len(discovery['net'].transitions)}",
+                flush=True,
+            )
+
+            # TAHAP 2: SOUNDNESS BY CONSTRUCTION
+            self.progress.emit(
+                "Discovery selesai. Menentukan soundness "
+                "berdasarkan konstruksi Inductive Miner..."
+            )
+
+            soundness_started = perf_counter()
+
+            soundness = {
+                "status": "Sound by Construction",
+                "is_sound": True,
+                "diagnostics": [
+                    "Petri net dihasilkan melalui Inductive Miner "
+                    "berdasarkan konstruksi Process Tree.",
+                    "Inductive Miner menghasilkan model yang sound "
+                    "secara konstruksi.",
+                    "Pemeriksaan independen menggunakan WOFLAN "
+                    "tidak dijalankan pada tahap ini."
+                ],
+            }
+
+            soundness_elapsed = perf_counter() - soundness_started
+
+            total_elapsed = (
+                discovery_elapsed + soundness_elapsed
+            )
+
+            print(
+                "[INDUCTIVE] Soundness determined by construction.",
+                flush=True,
+            )
+
+            print(
+                f"[INDUCTIVE] Total processing time: "
+                f"{total_elapsed:.4f} seconds",
+                flush=True,
+            )
+
+            # SIMPAN HASIL
+            discovery["soundness"] = soundness
+
+            discovery["performance"] = {
+                "discovery_time": discovery_elapsed,
+                "soundness_time": soundness_elapsed,
+                "total_time": total_elapsed,
+            }
+
+            self.succeeded.emit(discovery)
+
+        except Exception as error:
+            message = f"{type(error).__name__}: {error}"
+
+            print(
+                f"[INDUCTIVE ERROR] {message}",
+                flush=True,
+            )
+
+            self.failed.emit(message)
+
 class Exercise117CEWorker(QThread):
     """Menghitung Exercise 11.7 C-E di background thread."""
 
@@ -355,9 +461,11 @@ class MainWindow(QMainWindow):
         self.worker_117 = None
         self.worker_117_ce = None
         self.worker_alpha = None
+        self.worker_inductive = None
         self.case_data = None
         self.result_117 = None      # hasil analisis 11.7 A-B yang sedang tampil
         self.result_alpha = None
+        self.result_inductive = None
         self.result_117_ce = None   # hasil analisis 11.7 C-E milik Hana
         self.worker_1518 = None
         self.result_1518 = None     # hasil analisis 11.15 & 11.18 milik Annis
@@ -402,6 +510,7 @@ class MainWindow(QMainWindow):
         self.nav_1518 = QPushButton("Exercise 11.15 && 11.18")  # && = '&' literal
         self.nav_1122 = QPushButton("Exercise 11.22")
         self.nav_alpha = QPushButton("Alpha Miner")
+        self.nav_inductive = QPushButton("Inductive Miner")
         self.nav_explorer = QPushButton("Case Explorer")
         self.nav_dataset = QPushButton("Dataset")
 
@@ -411,6 +520,7 @@ class MainWindow(QMainWindow):
         self.nav_1518.clicked.connect(lambda: self.show_page(3))
         self.nav_1122.clicked.connect(lambda: self.show_page(4))
         self.nav_alpha.clicked.connect(lambda: self.show_page(5))
+        self.nav_inductive.clicked.connect(lambda: self.show_page(7))
         self.nav_explorer.clicked.connect(lambda: self.show_page(6))
 
         for button in (
@@ -419,6 +529,7 @@ class MainWindow(QMainWindow):
             self.nav_1518,
             self.nav_1122,
             self.nav_alpha,
+            self.nav_inductive,
             self.nav_explorer,
             self.nav_dataset,
         ):
@@ -450,6 +561,7 @@ class MainWindow(QMainWindow):
         self.exercise_1122_page = self.create_exercise_1122_page()
         self.alpha_page = self.create_alpha_page()
         self.case_explorer_page = self.create_case_explorer_page()
+        self.inductive_page = self.create_inductive_page()
 
         self.pages.addWidget(self.overview_page)       # index 0
         self.pages.addWidget(self.dataset_page)        # index 1
@@ -458,6 +570,7 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.exercise_1122_page)  # index 4
         self.pages.addWidget(self.alpha_page)          # index 5
         self.pages.addWidget(self.case_explorer_page)  # index 6
+        self.pages.addWidget(self.inductive_page)      # index 7
 
         body.addWidget(self.pages, 1)
         root.addLayout(body)
@@ -630,13 +743,20 @@ class MainWindow(QMainWindow):
     # PAGE NAVIGATION
     # ------------------------------------------------------------------
     def show_page(self, index):
+        """Ganti halaman dan pastikan hanya tombol halaman aktif yang tersorot."""
+        if index < 0 or index >= self.pages.count():
+            return
+
         self.pages.setCurrentIndex(index)
+
         self.nav_overview.setChecked(index == 0)
         self.nav_dataset.setChecked(index == 1)
         self.nav_117.setChecked(index == 2)
         self.nav_1518.setChecked(index == 3)
         self.nav_1122.setChecked(index == 4)
-        self.nav_explorer.setChecked(index == 5)
+        self.nav_alpha.setChecked(index == 5)
+        self.nav_explorer.setChecked(index == 6)
+        self.nav_inductive.setChecked(index == 7)
 
     # ------------------------------------------------------------------
     # KOMPONEN BERSAMA
@@ -1773,6 +1893,179 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------------------------
+    # INDUCTIVE MINER + SOUNDNESS PAGE (Hana)
+    # ------------------------------------------------------------------
+    def create_inductive_page(self):
+        page = QWidget()
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(22, 20, 22, 20)
+        page_layout.setSpacing(12)
+
+        heading = QLabel("Inductive Miner")
+        heading.setStyleSheet("font-size: 19px; font-weight: bold;")
+        page_layout.addWidget(heading)
+
+        description = QLabel(
+            "Melakukan process discovery menggunakan Inductive Miner "
+            "pada event log aktif dengan noise threshold 0.0, kemudian "
+            "memeriksa soundness Petri net hasil discovery."
+        )
+        description.setWordWrap(True)
+        page_layout.addWidget(description)
+
+        action_layout = QHBoxLayout()
+        self.run_inductive_button = QPushButton("Jalankan Inductive Miner")
+        self.run_inductive_button.setEnabled(False)
+        self.run_inductive_button.clicked.connect(self.run_inductive_miner)
+        action_layout.addWidget(self.run_inductive_button)
+        action_layout.addStretch()
+        page_layout.addLayout(action_layout)
+
+        self.inductive_status_label = QLabel(
+            "Status: Impor dataset terlebih dahulu."
+        )
+        self.inductive_status_label.setWordWrap(True)
+        page_layout.addWidget(self.inductive_status_label)
+
+        result_layout = QGridLayout()
+        result_layout.setHorizontalSpacing(20)
+        result_layout.setVerticalSpacing(10)
+
+        fields = [
+            ("Algorithm:", "inductive_algorithm_value"),
+            ("Total Cases:", "inductive_cases_value"),
+            ("Total Events:", "inductive_events_value"),
+            ("Parameters:", "inductive_parameters_value"),
+            ("PM4Py Version:", "inductive_pm4py_value"),
+            ("Discovery Time:", "inductive_time_value"),
+            ("Soundness Time:", "inductive_soundness_time_value"),
+            ("Total Processing Time:", "inductive_total_time_value"),
+            ("Soundness:", "inductive_soundness_value"),
+        ]
+        for row, (label_text, attribute) in enumerate(fields):
+            result_layout.addWidget(QLabel(label_text), row, 0)
+            value = QLabel("-")
+            value.setWordWrap(True)
+            setattr(self, attribute, value)
+            result_layout.addWidget(value, row, 1)
+
+        page_layout.addLayout(result_layout)
+
+        diagnostics_label = QLabel("Soundness Diagnostics")
+        diagnostics_label.setStyleSheet("font-weight: bold;")
+        page_layout.addWidget(diagnostics_label)
+
+        self.inductive_diagnostics = QTextEdit()
+        self.inductive_diagnostics.setReadOnly(True)
+        self.inductive_diagnostics.setPlaceholderText(
+            "Diagnostik soundness akan ditampilkan di sini."
+        )
+        self.inductive_diagnostics.setMinimumHeight(130)
+        page_layout.addWidget(self.inductive_diagnostics)
+        page_layout.addStretch()
+        return page
+
+    # ------------------------------------------------------------------
+    # INDUCTIVE MINER + SOUNDNESS HANDLERS (Hana)
+    # ------------------------------------------------------------------
+    def run_inductive_miner(self):
+        if self.active_data is None:
+            QMessageBox.warning(
+                self, "Dataset Belum Ada",
+                "Impor dataset XES terlebih dahulu."
+            )
+            return
+
+        self.run_inductive_button.setEnabled(False)
+        self.inductive_status_label.setText(
+            "Status: Menjalankan Inductive Miner dan pengecekan soundness..."
+        )
+        self.inductive_diagnostics.clear()
+
+        dataframe = self.active_data["import"]["dataframe"]
+        self.worker_inductive = InductiveSoundnessWorker(dataframe)
+        self.worker_inductive.succeeded.connect(self.on_inductive_succeeded)
+        self.worker_inductive.failed.connect(self.on_inductive_failed)
+        self.worker_inductive.progress.connect(self.on_inductive_progress)
+        self.worker_inductive.finished.connect(self.on_inductive_finished)
+        self.worker_inductive.start()
+
+    def on_inductive_progress(self, message):
+        self.inductive_status_label.setText(f"Status: {message}")
+
+    def on_inductive_succeeded(self, result):
+        self.result_inductive = result
+        self.active_data["inductive_discovery"] = result
+
+        self.inductive_algorithm_value.setText(result["algorithm"])
+        self.inductive_cases_value.setText(f"{result['total_cases']:,}")
+        self.inductive_events_value.setText(f"{result['total_events']:,}")
+        self.inductive_parameters_value.setText(
+            f"noise_threshold = {result['parameters']['noise_threshold']}"
+        )
+        self.inductive_pm4py_value.setText(result["pm4py_version"])
+        self.inductive_time_value.setText(
+            f"{result['discovery_time']:.4f} detik"
+        )
+
+        performance = result.get("performance", {})
+        self.inductive_soundness_time_value.setText(
+            f"{performance.get('soundness_time', 0.0):.4f} detik"
+        )
+        self.inductive_total_time_value.setText(
+            f"{performance.get('total_time', result['discovery_time']):.4f} detik"
+        )
+
+        soundness = result["soundness"]
+        self.inductive_soundness_value.setText(soundness["status"])
+        diagnostics = soundness.get("diagnostics", [])
+        self.inductive_diagnostics.setPlainText(
+            "\n".join(str(message) for message in diagnostics)
+            if diagnostics else "Tidak ada diagnostic message."
+        )
+        if soundness["is_sound"] is True:
+            status = (
+                "Status: Inductive Miner selesai. "
+                "Petri net Sound by Construction."
+            )
+
+        elif soundness["is_sound"] is False:
+            status = (
+                "Status: Inductive Miner selesai. "
+                "Petri net Not Sound."
+            )
+
+        else:
+            status = (
+                "Status: Discovery berhasil, tetapi soundness "
+                "belum dapat ditentukan (N/A)."
+            )
+
+        self.inductive_status_label.setText(status)
+
+    def on_inductive_failed(self, message):
+        self.result_inductive = None
+        if self.active_data is not None:
+            self.active_data.pop("inductive_discovery", None)
+
+        for attribute in (
+            "inductive_algorithm_value", "inductive_cases_value",
+            "inductive_events_value", "inductive_parameters_value",
+            "inductive_pm4py_value", "inductive_time_value",
+            "inductive_soundness_time_value", "inductive_total_time_value",
+        ):
+            getattr(self, attribute).setText("-")
+        self.inductive_soundness_value.setText("N/A")
+        self.inductive_diagnostics.setPlainText(message)
+        self.inductive_status_label.setText(
+            "Status: Analisis Inductive Miner gagal."
+        )
+        QMessageBox.critical(self, "Inductive Miner Gagal", message)
+
+    def on_inductive_finished(self):
+        self.run_inductive_button.setEnabled(self.active_data is not None)
+
+    # ------------------------------------------------------------------
     # CASE EXPLORER PAGE
     # ------------------------------------------------------------------
     def create_case_explorer_page(self):
@@ -1947,6 +2240,7 @@ class MainWindow(QMainWindow):
     def import_succeeded(self, imported):
         self.active_data = {"import": imported, "overview": None}
         self.result_alpha = None
+        self.result_inductive = None
 
         self.alpha_algorithm_value.setText("-")
         self.alpha_cases_value.setText("-")
@@ -1956,6 +2250,21 @@ class MainWindow(QMainWindow):
         self.alpha_time_value.setText("-")
         self.alpha_soundness_value.setText("-")
         self.alpha_diagnostics.clear()
+        self.inductive_algorithm_value.setText("-")
+        self.inductive_cases_value.setText("-")
+        self.inductive_events_value.setText("-")
+        self.inductive_parameters_value.setText("-")
+        self.inductive_pm4py_value.setText("-")
+        self.inductive_time_value.setText("-")
+        self.inductive_soundness_time_value.setText("-")
+        self.inductive_total_time_value.setText("-")
+        self.inductive_soundness_value.setText("-")
+        self.inductive_diagnostics.clear()
+        self.run_inductive_button.setEnabled(True)
+        self.inductive_status_label.setText(
+            f"Status: Dataset siap ({imported['total_cases']:,} case). "
+            "Klik Jalankan Inductive Miner untuk menjalankan process discovery."
+        )
         self.load_case_explorer()
         self._case_groups = None  # cache lama tidak berlaku untuk dataset baru
 

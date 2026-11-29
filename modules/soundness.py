@@ -1,41 +1,181 @@
+
+"""
+Soundness checker menggunakan PM4Py.
+
+WOFLAN dijalankan dalam proses terpisah agar GUI
+tetap responsif dan pemeriksaan dapat dihentikan
+ketika melewati batas waktu.
+"""
+
+from multiprocessing import get_context
+from time import monotonic
 import pm4py
 
 
-def check_soundness(net, initial_marking, final_marking):
-    """
-    Mengecek soundness Petri net menggunakan PM4Py.
-    """
+def _extract_diagnostic_messages(diagnostics):
+    if diagnostics is None:
+        return []
+
+    if isinstance(diagnostics, dict):
+        messages = []
+
+        for key, value in diagnostics.items():
+            if "diagnostic" not in str(key).lower():
+                continue
+
+            if isinstance(value, (list, tuple, set)):
+                messages.extend(str(item) for item in value)
+            elif value is not None:
+                messages.append(str(value))
+
+        return messages
+
+    if isinstance(diagnostics, (list, tuple, set)):
+        return [str(item) for item in diagnostics]
+
+    return [str(diagnostics)]
+
+
+def _soundness_child(connection, net, initial_marking, final_marking):
+    try:
+        result = pm4py.check_soundness(
+            net,
+            initial_marking,
+            final_marking,
+        )
+
+        if isinstance(result, tuple):
+            is_sound = bool(result[0])
+            diagnostics = result[1] if len(result) > 1 else None
+        else:
+            is_sound = bool(result)
+            diagnostics = None
+
+        connection.send({
+            "ok": True,
+            "is_sound": is_sound,
+            "diagnostics": _extract_diagnostic_messages(diagnostics),
+        })
+
+    except Exception as error:
+        connection.send({
+            "ok": False,
+            "error": f"{type(error).__name__}: {error}",
+        })
+
+    finally:
+        connection.close()
+
+
+def check_soundness(
+    net,
+    initial_marking,
+    final_marking,
+    timeout_seconds=30,
+):
+    started = monotonic()
 
     if net is None or initial_marking is None or final_marking is None:
         return {
             "status": "N/A",
             "is_sound": None,
             "diagnostics": ["Petri net atau marking belum tersedia."],
+            "elapsed": 0,
         }
 
-    try:
-        is_sound, diagnostics = pm4py.check_soundness(
-            net,
-            initial_marking,
-            final_marking,
-        )
-
-        messages = []
-
-        for key, value in diagnostics.items():
-            if "diagnostic" in str(key).lower():
-                messages = value
-                break
-
-        return {
-            "status": "Sound" if is_sound else "Not Sound",
-            "is_sound": bool(is_sound),
-            "diagnostics": messages,
-        }
-
-    except Exception as error:
+    if timeout_seconds is not None and timeout_seconds <= 0:
         return {
             "status": "N/A",
             "is_sound": None,
-            "diagnostics": [str(error)],
+            "diagnostics": ["Timeout harus lebih dari 0 detik."],
+            "elapsed": 0,
         }
+
+    context = get_context("spawn")
+    parent_conn, child_conn = context.Pipe(duplex=False)
+
+    process = context.Process(
+        target=_soundness_child,
+        args=(child_conn, net, initial_marking, final_marking),
+        daemon=True,
+    )
+
+    try:
+        process.start()
+        child_conn.close()
+
+        remaining = None
+
+        if timeout_seconds is not None:
+            remaining = max(
+                0,
+                timeout_seconds - (monotonic() - started),
+            )
+
+        if not parent_conn.poll(remaining):
+            if process.is_alive():
+                process.terminate()
+
+            process.join(timeout=3)
+
+            return {
+                "status": "N/A",
+                "is_sound": None,
+                "diagnostics": [
+                    f"Timeout: soundness melebihi {timeout_seconds} detik. "
+                    "Model belum dapat dinyatakan Sound maupun Not Sound."
+                ],
+                "elapsed": monotonic() - started,
+            }
+
+        result = parent_conn.recv()
+
+        process.join(timeout=3)
+
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=3)
+
+        elapsed = monotonic() - started
+
+        if not result.get("ok"):
+            return {
+                "status": "N/A",
+                "is_sound": None,
+                "diagnostics": [result.get("error", "Soundness gagal.")],
+                "elapsed": elapsed,
+            }
+
+        is_sound = result["is_sound"]
+
+        return {
+            "status": "Sound" if is_sound else "Not Sound",
+            "is_sound": is_sound,
+            "diagnostics": result.get("diagnostics", []),
+            "elapsed": elapsed,
+        }
+
+    except Exception as error:
+        if process.is_alive():
+            process.terminate()
+
+        process.join(timeout=3)
+
+        return {
+            "status": "N/A",
+            "is_sound": None,
+            "diagnostics": [
+                f"{type(error).__name__}: {error}"
+            ],
+            "elapsed": monotonic() - started,
+        }
+
+    finally:
+        parent_conn.close()
+        child_conn.close()
+
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=3)
+
+        process.close()
