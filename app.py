@@ -63,6 +63,7 @@ from modules.alpha_miner import discover_alpha
 from modules.inductive_miner import discover_inductive
 from modules.soundness import check_soundness
 from modules.petri_net_viewer import PetriNetViewer
+from modules.soundness_report import soundness_report_html
 
 # Batas waktu pemeriksaan soundness (WOFLAN PM4Py) untuk model Inductive Miner.
 INDUCTIVE_SOUNDNESS_TIMEOUT = 60
@@ -1803,7 +1804,7 @@ class MainWindow(QMainWindow):
         self.alpha_diagnostics.setPlaceholderText(
             "Diagnostik soundness akan ditampilkan di sini."
         )
-        self.alpha_diagnostics.setMinimumHeight(130)
+        self.alpha_diagnostics.setMinimumHeight(320)
 
         page_layout.addWidget(self.alpha_diagnostics)
 
@@ -1911,16 +1912,10 @@ class MainWindow(QMainWindow):
             soundness["status"]
         )
 
-        diagnostics = soundness.get("diagnostics", [])
-
-        if diagnostics:
-            self.alpha_diagnostics.setPlainText(
-                "\n".join(str(message) for message in diagnostics)
+        # Laporan diagnosis bergaya Woflan (status tetap dari pm4py.check_soundness)
+        self.alpha_diagnostics.setHtml(
+            soundness_report_html(result["net"], soundness, result["algorithm"])
         )
-        else:
-            self.alpha_diagnostics.setPlainText(
-                "Tidak ada diagnostic message."
-            )
 
         self.alpha_status_label.setText(
             "Status: Alpha Miner dan soundness berhasil dijalankan."
@@ -2016,7 +2011,7 @@ class MainWindow(QMainWindow):
         self.inductive_diagnostics.setPlaceholderText(
             "Diagnostik soundness akan ditampilkan di sini."
         )
-        self.inductive_diagnostics.setMinimumHeight(130)
+        self.inductive_diagnostics.setMinimumHeight(320)
         page_layout.addWidget(self.inductive_diagnostics)
 
         # ---------------- PETRI NET (F10 - Annis) ----------------
@@ -2077,10 +2072,9 @@ class MainWindow(QMainWindow):
 
         soundness = result["soundness"]
         self.inductive_soundness_value.setText(soundness["status"])
-        diagnostics = soundness.get("diagnostics", [])
-        self.inductive_diagnostics.setPlainText(
-            "\n".join(str(message) for message in diagnostics)
-            if diagnostics else "Tidak ada diagnostic message."
+        # Laporan diagnosis bergaya Woflan (status tetap dari pm4py.check_soundness)
+        self.inductive_diagnostics.setHtml(
+            soundness_report_html(result["net"], soundness, result["algorithm"])
         )
         if soundness["is_sound"] is True:
             status = (

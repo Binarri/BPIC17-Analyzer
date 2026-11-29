@@ -169,6 +169,7 @@ Beberapa ketentuan yang digunakan dalam pengembangan aplikasi:
 - Modul `modules/petri_net_viz.py` merender Petri net hasil discovery memakai `pm4py.visualization.petri_net` (variant tanpa dekorasi) dan Graphviz. Discovery tidak dijalankan ulang; viewer hanya menerima `net`, `initial_marking`, dan `final_marking` dari modul Alpha Miner / Inductive Miner.
 - Modul `modules/petri_net_viewer.py` berisi panel viewer yang sama untuk halaman Alpha Miner dan Inductive Miner: zoom in/out (tombol atau Ctrl + scroll), Fit, 100%, geser dengan drag, serta ekspor PNG dan SVG.
 - Notasi: place = lingkaran, transition = kotak berlabel, transisi τ (silent) = kotak hitam, arc = panah, ● = token initial marking, ■ = final marking. Panel juga menampilkan jumlah place, transition (berlabel dan τ), arc, serta nama place pada initial dan final marking.
+- Diagnosis soundness ditampilkan bergaya laporan Woflan (ProM) oleh `modules/soundness_report.py`: status Sound/Not Sound/N/A tetap berasal dari `pm4py.check_soundness`, lalu dijelaskan dengan syarat workflow net (source place, sink place, dan daftar node yang tidak terhubung). Pada Sepsis, daftar 7 node tidak terhubung pada model Alpha sama dengan hasil Woflan di ProM.
 - Render dijalankan di background thread dan waktunya dicatat terpisah dari waktu discovery. Saat discovery baru dimulai, gagal, atau dataset diganti, gambar lama dikosongkan agar tidak tampil sebagai hasil baru.
 
 ## Pengujian
