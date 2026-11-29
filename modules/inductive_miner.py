@@ -5,8 +5,8 @@ Inductive Miner module untuk BPIC17 Analyzer.
 Discovery menggunakan PM4Py Inductive Miner.
 Noise threshold dipertahankan pada 0.0.
 
-Soundness ditandai berdasarkan konstruksi Inductive Miner,
-bukan berdasarkan pemeriksaan WOFLAN.
+Soundness diperiksa dengan pm4py.check_soundness (WOFLAN) melalui
+modules.soundness; jika melewati batas waktu, status ditampilkan N/A.
 """
 
 from time import perf_counter
@@ -19,6 +19,7 @@ from PySide6.QtCore import QThread, Signal
 
 
 NOISE_THRESHOLD = 0.0
+SOUNDNESS_TIMEOUT_SECONDS = 60
 
 
 def discover_inductive(dataframe):
@@ -144,23 +145,18 @@ class InductiveSoundnessWorker(QThread):
                 flush=True,
             )
 
-            # Inductive Miner membangun model melalui
-            # process tree yang sound by construction.
-            #
-            # Ini bukan hasil pemeriksaan WOFLAN.
-            # WOFLAN tidak dijalankan di bagian ini.
+            # Soundness diperiksa dengan pm4py.check_soundness (WOFLAN)
+            # melalui modules.soundness; timeout -> status N/A.
+            from modules.soundness import check_soundness
 
             soundness_started = perf_counter()
 
-            soundness = {
-                "status": "Sound by Construction",
-                "is_sound": True,
-                "diagnostics": [
-                    "Petri net dihasilkan menggunakan Inductive Miner.",
-                    "Soundness berdasarkan konstruksi process tree.",
-                    "Pemeriksaan WOFLAN tidak dijalankan.",
-                ],
-            }
+            soundness = check_soundness(
+                discovery["net"],
+                discovery["initial_marking"],
+                discovery["final_marking"],
+                timeout_seconds=SOUNDNESS_TIMEOUT_SECONDS,
+            )
 
             soundness_elapsed = (
                 perf_counter() - soundness_started
@@ -171,7 +167,7 @@ class InductiveSoundnessWorker(QThread):
             )
 
             print(
-                "[INDUCTIVE] Soundness: Sound by Construction",
+                f"[INDUCTIVE] Soundness (PM4Py): {soundness['status']}",
                 flush=True,
             )
 
@@ -191,7 +187,7 @@ class InductiveSoundnessWorker(QThread):
 
             self.progress.emit(
                 "Inductive Miner selesai. "
-                "Soundness berdasarkan konstruksi model."
+                f"Soundness (PM4Py): {soundness['status']}."
             )
 
             self.succeeded.emit(discovery)

@@ -19,6 +19,11 @@ Thumbs.db
 # Dataset
 *.xes
 *.xes.gz
+DATA.xml
+Sepsis Cases*/
 
 # Temporary files
-*.loghasil_*.csv
+*.log
+hasil_*.csv
+petri_net_*.png
+petri_net_*.svg
