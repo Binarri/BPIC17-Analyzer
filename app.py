@@ -62,6 +62,10 @@ from modules.exercise_11_22 import analyze_1122
 from modules.alpha_miner import discover_alpha
 from modules.inductive_miner import discover_inductive
 from modules.soundness import check_soundness
+from modules.petri_net_viewer import PetriNetViewer
+
+# Batas waktu pemeriksaan soundness (WOFLAN PM4Py) untuk model Inductive Miner.
+INDUCTIVE_SOUNDNESS_TIMEOUT = 60
 
 DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -266,8 +270,8 @@ class AlphaSoundnessWorker(QThread):
 
 class InductiveSoundnessWorker(QThread):
     """
-    Menjalankan Inductive Miner dan menentukan soundness
-    berdasarkan jaminan konstruksi Inductive Miner.
+    Menjalankan Inductive Miner lalu memeriksa soundness model
+    dengan pm4py.check_soundness (melalui modules.soundness).
     """
 
     succeeded = Signal(object)
@@ -309,26 +313,28 @@ class InductiveSoundnessWorker(QThread):
                 flush=True,
             )
 
-            # TAHAP 2: SOUNDNESS BY CONSTRUCTION
+            # TAHAP 2: SOUNDNESS DIPERIKSA DENGAN PM4PY (pm4py.check_soundness / WOFLAN)
             self.progress.emit(
-                "Discovery selesai. Menentukan soundness "
-                "berdasarkan konstruksi Inductive Miner..."
+                "Tahap 2/2: Discovery selesai. Memeriksa soundness dengan "
+                f"pm4py.check_soundness (batas {INDUCTIVE_SOUNDNESS_TIMEOUT} detik)..."
             )
 
             soundness_started = perf_counter()
 
-            soundness = {
-                "status": "Sound by Construction",
-                "is_sound": True,
-                "diagnostics": [
-                    "Petri net dihasilkan melalui Inductive Miner "
-                    "berdasarkan konstruksi Process Tree.",
-                    "Inductive Miner menghasilkan model yang sound "
-                    "secara konstruksi.",
-                    "Pemeriksaan independen menggunakan WOFLAN "
-                    "tidak dijalankan pada tahap ini."
-                ],
-            }
+            soundness = check_soundness(
+                discovery["net"],
+                discovery["initial_marking"],
+                discovery["final_marking"],
+                timeout_seconds=INDUCTIVE_SOUNDNESS_TIMEOUT,
+            )
+
+            if soundness["is_sound"] is None:
+                # Tidak menebak hasil: status tetap N/A, hanya diberi konteks teori.
+                soundness["diagnostics"] = list(soundness.get("diagnostics", [])) + [
+                    "Catatan teori: Inductive Miner membangun model dari process tree "
+                    "sehingga secara teori sound by construction (Leemans dkk., 2013), "
+                    "tetapi status di atas adalah hasil pemeriksaan PM4Py."
+                ]
 
             soundness_elapsed = perf_counter() - soundness_started
 
@@ -337,7 +343,7 @@ class InductiveSoundnessWorker(QThread):
             )
 
             print(
-                "[INDUCTIVE] Soundness determined by construction.",
+                f"[INDUCTIVE] Soundness (PM4Py): {soundness['status']}",
                 flush=True,
             )
 
@@ -568,9 +574,10 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.exercise_117_page)   # index 2
         self.pages.addWidget(self.exercise_1518_page)  # index 3
         self.pages.addWidget(self.exercise_1122_page)  # index 4
-        self.pages.addWidget(self.alpha_page)          # index 5
-        self.pages.addWidget(self.case_explorer_page)  # index 6
-        self.pages.addWidget(self.inductive_page)      # index 7
+        # Halaman Alpha & Inductive dibungkus scroll area karena memuat viewer Petri net.
+        self.pages.addWidget(self.wrap_in_scroll(self.alpha_page))      # index 5
+        self.pages.addWidget(self.case_explorer_page)                   # index 6
+        self.pages.addWidget(self.wrap_in_scroll(self.inductive_page))  # index 7
 
         body.addWidget(self.pages, 1)
         root.addLayout(body)
@@ -794,6 +801,15 @@ class MainWindow(QMainWindow):
         heading.setObjectName("panelTitle")
         layout.addWidget(heading)
         return panel
+
+    @staticmethod
+    def wrap_in_scroll(page):
+        """Bungkus halaman dengan QScrollArea agar konten panjang tetap bisa digulir."""
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(page)
+        return scroll
 
     def create_case_table(self, parent_layout, min_height, max_height=None):
         """
@@ -1791,9 +1807,43 @@ class MainWindow(QMainWindow):
 
         page_layout.addWidget(self.alpha_diagnostics)
 
-        page_layout.addStretch()
+        # ---------------- PETRI NET (F10 - Annis) ----------------
+        self.alpha_viewer = PetriNetViewer("Visualisasi Petri Net — Alpha Miner")
+        page_layout.addWidget(self.alpha_viewer, 1)
 
         return page
+
+    # ------------------------------------------------------------------
+    # RESET HASIL DISCOVERY (agar hasil lama tidak tampil sebagai hasil baru)
+    # ------------------------------------------------------------------
+    def reset_alpha_display(self, viewer_message="Belum ada model. Jalankan discovery terlebih dahulu."):
+        self.result_alpha = None
+        if self.active_data is not None:
+            self.active_data.pop("alpha_discovery", None)
+        for label in (
+            self.alpha_algorithm_value, self.alpha_cases_value,
+            self.alpha_events_value, self.alpha_parameters_value,
+            self.alpha_pm4py_value, self.alpha_time_value,
+            self.alpha_soundness_value,
+        ):
+            label.setText("-")
+        self.alpha_diagnostics.clear()
+        self.alpha_viewer.clear(viewer_message)
+
+    def reset_inductive_display(self, viewer_message="Belum ada model. Jalankan discovery terlebih dahulu."):
+        self.result_inductive = None
+        if self.active_data is not None:
+            self.active_data.pop("inductive_discovery", None)
+        for attribute in (
+            "inductive_algorithm_value", "inductive_cases_value",
+            "inductive_events_value", "inductive_parameters_value",
+            "inductive_pm4py_value", "inductive_time_value",
+            "inductive_soundness_time_value", "inductive_total_time_value",
+            "inductive_soundness_value",
+        ):
+            getattr(self, attribute).setText("-")
+        self.inductive_diagnostics.clear()
+        self.inductive_viewer.clear(viewer_message)
 
     # ------------------------------------------------------------------
     # ALPHA MINER + SOUNDNESS HANDLERS
@@ -1808,10 +1858,10 @@ class MainWindow(QMainWindow):
             return
 
         self.run_alpha_button.setEnabled(False)
+        self.reset_alpha_display("Menunggu hasil discovery Alpha Miner...")
         self.alpha_status_label.setText(
             "Status: Menjalankan Alpha Miner dan pengecekan soundness..."
         )
-        self.alpha_diagnostics.clear()
 
         dataframe = self.active_data["import"]["dataframe"]
 
@@ -1876,7 +1926,13 @@ class MainWindow(QMainWindow):
             "Status: Alpha Miner dan soundness berhasil dijalankan."
         )
 
+        # F10: gambar Petri net dari hasil discovery ini (tanpa discovery ulang)
+        self.alpha_viewer.show_model(result)
+
     def on_alpha_failed(self, message):
+        self.reset_alpha_display("Tidak ada model: Alpha Miner gagal.")
+        self.alpha_soundness_value.setText("N/A")
+        self.alpha_diagnostics.setPlainText(message)
         self.alpha_status_label.setText(
             "Status: Analisis Alpha Miner gagal."
         )
@@ -1962,7 +2018,10 @@ class MainWindow(QMainWindow):
         )
         self.inductive_diagnostics.setMinimumHeight(130)
         page_layout.addWidget(self.inductive_diagnostics)
-        page_layout.addStretch()
+
+        # ---------------- PETRI NET (F10 - Annis) ----------------
+        self.inductive_viewer = PetriNetViewer("Visualisasi Petri Net — Inductive Miner")
+        page_layout.addWidget(self.inductive_viewer, 1)
         return page
 
     # ------------------------------------------------------------------
@@ -1977,10 +2036,10 @@ class MainWindow(QMainWindow):
             return
 
         self.run_inductive_button.setEnabled(False)
+        self.reset_inductive_display("Menunggu hasil discovery Inductive Miner...")
         self.inductive_status_label.setText(
             "Status: Menjalankan Inductive Miner dan pengecekan soundness..."
         )
-        self.inductive_diagnostics.clear()
 
         dataframe = self.active_data["import"]["dataframe"]
         self.worker_inductive = InductiveSoundnessWorker(dataframe)
@@ -2026,35 +2085,28 @@ class MainWindow(QMainWindow):
         if soundness["is_sound"] is True:
             status = (
                 "Status: Inductive Miner selesai. "
-                "Petri net Sound by Construction."
+                "Pemeriksaan PM4Py: Petri net Sound."
             )
 
         elif soundness["is_sound"] is False:
             status = (
                 "Status: Inductive Miner selesai. "
-                "Petri net Not Sound."
+                "Pemeriksaan PM4Py: Petri net Not Sound."
             )
 
         else:
             status = (
                 "Status: Discovery berhasil, tetapi soundness "
-                "belum dapat ditentukan (N/A)."
+                "belum dapat ditentukan (N/A). Lihat diagnostik."
             )
 
         self.inductive_status_label.setText(status)
 
-    def on_inductive_failed(self, message):
-        self.result_inductive = None
-        if self.active_data is not None:
-            self.active_data.pop("inductive_discovery", None)
+        # F10: gambar Petri net dari hasil discovery ini (tanpa discovery ulang)
+        self.inductive_viewer.show_model(result)
 
-        for attribute in (
-            "inductive_algorithm_value", "inductive_cases_value",
-            "inductive_events_value", "inductive_parameters_value",
-            "inductive_pm4py_value", "inductive_time_value",
-            "inductive_soundness_time_value", "inductive_total_time_value",
-        ):
-            getattr(self, attribute).setText("-")
+    def on_inductive_failed(self, message):
+        self.reset_inductive_display("Tidak ada model: Inductive Miner gagal.")
         self.inductive_soundness_value.setText("N/A")
         self.inductive_diagnostics.setPlainText(message)
         self.inductive_status_label.setText(
@@ -2260,6 +2312,8 @@ class MainWindow(QMainWindow):
         self.inductive_total_time_value.setText("-")
         self.inductive_soundness_value.setText("-")
         self.inductive_diagnostics.clear()
+        self.alpha_viewer.clear()        # model dataset lama tidak berlaku lagi
+        self.inductive_viewer.clear()
         self.run_inductive_button.setEnabled(True)
         self.inductive_status_label.setText(
             f"Status: Dataset siap ({imported['total_cases']:,} case). "
