@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QDialog,
     QComboBox,
+    QTextEdit,
 )
 
 from matplotlib.figure import Figure
@@ -58,6 +59,8 @@ from modules.exercise_11_15_18 import (
     list_activities,
 )
 from modules.exercise_11_22 import analyze_1122
+from modules.alpha_miner import discover_alpha
+from modules.soundness import check_soundness
 
 DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -232,7 +235,32 @@ class ImportWorker(QThread):
         except Exception as error:
             self.overview_failed.emit(f"{type(error).__name__}: {error}")
 
+class AlphaSoundnessWorker(QThread):
+    succeeded = Signal(object)
+    failed = Signal(str)
 
+    def __init__(self, dataframe):
+        super().__init__()
+        self.dataframe = dataframe
+
+    def run(self):
+        try:
+            discovery = discover_alpha(self.dataframe)
+
+            soundness = check_soundness(
+                discovery["net"],
+                discovery["initial_marking"],
+                discovery["final_marking"],
+            )
+
+            discovery["soundness"] = soundness
+
+            self.succeeded.emit(discovery)
+
+        except Exception as error:
+            self.failed.emit(
+                f"{type(error).__name__}: {error}"
+            )
 
 class Exercise117CEWorker(QThread):
     """Menghitung Exercise 11.7 C-E di background thread."""
@@ -326,8 +354,10 @@ class MainWindow(QMainWindow):
         self.worker = None
         self.worker_117 = None
         self.worker_117_ce = None
+        self.worker_alpha = None
         self.case_data = None
         self.result_117 = None      # hasil analisis 11.7 A-B yang sedang tampil
+        self.result_alpha = None
         self.result_117_ce = None   # hasil analisis 11.7 C-E milik Hana
         self.worker_1518 = None
         self.result_1518 = None     # hasil analisis 11.15 & 11.18 milik Annis
@@ -371,6 +401,7 @@ class MainWindow(QMainWindow):
         self.nav_117 = QPushButton("Exercise 11.7")
         self.nav_1518 = QPushButton("Exercise 11.15 && 11.18")  # && = '&' literal
         self.nav_1122 = QPushButton("Exercise 11.22")
+        self.nav_alpha = QPushButton("Alpha Miner")
         self.nav_explorer = QPushButton("Case Explorer")
         self.nav_dataset = QPushButton("Dataset")
 
@@ -379,13 +410,15 @@ class MainWindow(QMainWindow):
         self.nav_117.clicked.connect(lambda: self.show_page(2))
         self.nav_1518.clicked.connect(lambda: self.show_page(3))
         self.nav_1122.clicked.connect(lambda: self.show_page(4))
-        self.nav_explorer.clicked.connect(lambda: self.show_page(5))
+        self.nav_alpha.clicked.connect(lambda: self.show_page(5))
+        self.nav_explorer.clicked.connect(lambda: self.show_page(6))
 
         for button in (
             self.nav_overview,
             self.nav_117,
             self.nav_1518,
             self.nav_1122,
+            self.nav_alpha,
             self.nav_explorer,
             self.nav_dataset,
         ):
@@ -415,6 +448,7 @@ class MainWindow(QMainWindow):
         self.exercise_117_page = self.create_exercise_117_page()
         self.exercise_1518_page = self.create_exercise_1518_page()
         self.exercise_1122_page = self.create_exercise_1122_page()
+        self.alpha_page = self.create_alpha_page()
         self.case_explorer_page = self.create_case_explorer_page()
 
         self.pages.addWidget(self.overview_page)       # index 0
@@ -422,7 +456,8 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.exercise_117_page)   # index 2
         self.pages.addWidget(self.exercise_1518_page)  # index 3
         self.pages.addWidget(self.exercise_1122_page)  # index 4
-        self.pages.addWidget(self.case_explorer_page)  # index 5
+        self.pages.addWidget(self.alpha_page)          # index 5
+        self.pages.addWidget(self.case_explorer_page)  # index 6
 
         body.addWidget(self.pages, 1)
         root.addLayout(body)
@@ -1512,7 +1547,233 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------------------------
-    # CASE EXPLORER PAGE - Kayla
+    # ALPHA MINER + SOUNDNESS PAGE
+    # ------------------------------------------------------------------
+    def create_alpha_page(self):
+        page = QWidget()
+
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(22, 20, 22, 20)
+        page_layout.setSpacing(12)
+
+        heading = QLabel("Alpha Miner")
+        heading.setStyleSheet(
+            "font-size: 19px; font-weight: bold;"
+        )
+        page_layout.addWidget(heading)
+
+        description = QLabel(
+            "Melakukan process discovery menggunakan Alpha Miner "
+            "pada event log yang sedang aktif dan mengecek soundness "
+            "Petri net hasil discovery."
+        )
+        description.setWordWrap(True)
+        page_layout.addWidget(description)
+
+        # ---------------- ACTION ----------------
+        action_layout = QHBoxLayout()
+
+        self.run_alpha_button = QPushButton(
+            "Jalankan Alpha Miner"
+        )
+        self.run_alpha_button.setEnabled(False)
+        self.run_alpha_button.clicked.connect(
+            self.run_alpha_miner
+        )
+
+        action_layout.addWidget(self.run_alpha_button)
+        action_layout.addStretch()
+
+        page_layout.addLayout(action_layout)
+
+        # ---------------- STATUS ----------------
+        self.alpha_status_label = QLabel(
+            "Belum ada proses Alpha Miner."
+        )
+        page_layout.addWidget(self.alpha_status_label)
+
+        # ---------------- RESULT ----------------
+        result_layout = QGridLayout()
+        result_layout.setHorizontalSpacing(20)
+        result_layout.setVerticalSpacing(10)
+
+        result_layout.addWidget(
+            QLabel("Algorithm:"), 0, 0
+        )
+        self.alpha_algorithm_value = QLabel("-")
+        result_layout.addWidget(
+            self.alpha_algorithm_value, 0, 1
+        )
+
+        result_layout.addWidget(
+            QLabel("Total Cases:"), 1, 0
+        )
+        self.alpha_cases_value = QLabel("-")
+        result_layout.addWidget(
+            self.alpha_cases_value, 1, 1
+        )
+
+        result_layout.addWidget(
+            QLabel("Total Events:"), 2, 0
+        )
+        self.alpha_events_value = QLabel("-")
+        result_layout.addWidget(
+            self.alpha_events_value, 2, 1
+        )
+
+        result_layout.addWidget(
+            QLabel("Parameters:"), 3, 0
+        )
+        self.alpha_parameters_value = QLabel("-")
+        result_layout.addWidget(
+            self.alpha_parameters_value, 3, 1
+        )
+
+        result_layout.addWidget(
+            QLabel("PM4Py Version:"), 4, 0
+        )
+        self.alpha_pm4py_value = QLabel("-")
+        result_layout.addWidget(
+            self.alpha_pm4py_value, 4, 1
+        )
+
+        result_layout.addWidget(
+            QLabel("Discovery Time:"), 5, 0
+        )
+        self.alpha_time_value = QLabel("-")
+        result_layout.addWidget(
+            self.alpha_time_value, 5, 1
+        )
+
+        result_layout.addWidget(
+            QLabel("Soundness:"), 6, 0
+        )
+        self.alpha_soundness_value = QLabel("-")
+        result_layout.addWidget(
+            self.alpha_soundness_value, 6, 1
+        )
+
+        page_layout.addLayout(result_layout)
+
+        # ---------------- DIAGNOSTICS ----------------
+        diagnostics_label = QLabel("Soundness Diagnostics")
+        diagnostics_label.setStyleSheet(
+            "font-weight: bold;"
+        )
+        page_layout.addWidget(diagnostics_label)
+
+        self.alpha_diagnostics = QTextEdit()
+        self.alpha_diagnostics.setReadOnly(True)
+        self.alpha_diagnostics.setPlaceholderText(
+            "Diagnostik soundness akan ditampilkan di sini."
+        )
+        self.alpha_diagnostics.setMinimumHeight(130)
+
+        page_layout.addWidget(self.alpha_diagnostics)
+
+        page_layout.addStretch()
+
+        return page
+
+    # ------------------------------------------------------------------
+    # ALPHA MINER + SOUNDNESS HANDLERS
+    # ------------------------------------------------------------------
+    def run_alpha_miner(self):
+        if self.active_data is None:
+            QMessageBox.warning(
+                self,
+                "Dataset Belum Ada",
+                "Impor dataset XES terlebih dahulu.",
+            )
+            return
+
+        self.run_alpha_button.setEnabled(False)
+        self.alpha_status_label.setText(
+            "Status: Menjalankan Alpha Miner dan pengecekan soundness..."
+        )
+        self.alpha_diagnostics.clear()
+
+        dataframe = self.active_data["import"]["dataframe"]
+
+        self.worker_alpha = AlphaSoundnessWorker(dataframe)
+        self.worker_alpha.succeeded.connect(
+            self.on_alpha_succeeded
+        )
+        self.worker_alpha.failed.connect(
+            self.on_alpha_failed
+        )
+        self.worker_alpha.finished.connect(
+            self.on_alpha_finished
+        )
+        self.worker_alpha.start()
+
+    def on_alpha_succeeded(self, result):
+        self.result_alpha = result
+        self.active_data["alpha_discovery"] = result
+
+        self.alpha_algorithm_value.setText(
+            result["algorithm"]
+        )
+
+        self.alpha_cases_value.setText(
+            f"{result['total_cases']:,}"
+        )
+
+        self.alpha_events_value.setText(
+            f"{result['total_events']:,}"
+        )
+
+        self.alpha_parameters_value.setText(
+            result["parameters"]
+        )
+
+        self.alpha_pm4py_value.setText(
+            result["pm4py_version"]
+        )
+
+        self.alpha_time_value.setText(
+            f"{result['discovery_time']:.4f} detik"
+        )
+
+        soundness = result["soundness"]
+
+        self.alpha_soundness_value.setText(
+            soundness["status"]
+        )
+
+        diagnostics = soundness.get("diagnostics", [])
+
+        if diagnostics:
+            self.alpha_diagnostics.setPlainText(
+                "\n".join(str(message) for message in diagnostics)
+        )
+        else:
+            self.alpha_diagnostics.setPlainText(
+                "Tidak ada diagnostic message."
+            )
+
+        self.alpha_status_label.setText(
+            "Status: Alpha Miner dan soundness berhasil dijalankan."
+        )
+
+    def on_alpha_failed(self, message):
+        self.alpha_status_label.setText(
+            "Status: Analisis Alpha Miner gagal."
+        )
+
+        QMessageBox.critical(
+            self,
+            "Alpha Miner Gagal",
+            message,
+        )
+
+    def on_alpha_finished(self):
+        self.run_alpha_button.setEnabled(
+            self.active_data is not None
+        )
+
+    # ------------------------------------------------------------------
+    # CASE EXPLORER PAGE
     # ------------------------------------------------------------------
     def create_case_explorer_page(self):
         page = QWidget()
@@ -1685,6 +1946,16 @@ class MainWindow(QMainWindow):
 
     def import_succeeded(self, imported):
         self.active_data = {"import": imported, "overview": None}
+        self.result_alpha = None
+
+        self.alpha_algorithm_value.setText("-")
+        self.alpha_cases_value.setText("-")
+        self.alpha_events_value.setText("-")
+        self.alpha_parameters_value.setText("-")
+        self.alpha_pm4py_value.setText("-")
+        self.alpha_time_value.setText("-")
+        self.alpha_soundness_value.setText("-")
+        self.alpha_diagnostics.clear()
         self.load_case_explorer()
         self._case_groups = None  # cache lama tidak berlaku untuk dataset baru
 
@@ -1715,6 +1986,11 @@ class MainWindow(QMainWindow):
 
         self.reset_1122(clear_status=False)
         self.run_1122_button.setEnabled(True)
+        self.run_alpha_button.setEnabled(True)
+        self.alpha_status_label.setText(
+            f"Status: Dataset siap ({imported['total_cases']:,} case). "
+            "Klik Jalankan Alpha Miner untuk menjalankan process discovery."
+        )
         self.status_1122.setText(
             "Status: Dataset siap. Klik Hitung 11.22 untuk menjalankan analisis."
         )
