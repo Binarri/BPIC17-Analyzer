@@ -65,6 +65,7 @@ BPIC17-Analyzer/
 │   ├── alpha_miner.py
 │   ├── inductive_miner.py
 │   ├── soundness.py
+│   ├── model_quality.py
 │   ├── petri_net_viz.py
 │   └── petri_net_viewer.py
 └── tests/
@@ -77,6 +78,7 @@ BPIC17-Analyzer/
     ├── test_alpha_miner.py
     ├── test_inductive_miner.py
     ├── test_soundness.py
+    ├── test_model_quality.py
     └── test_petri_net_viz.py
 ```
 
@@ -191,3 +193,4 @@ Beberapa skenario yang perlu diuji:
 5. Dua complete occurrence dilakukan oleh resource berbeda.
 6. Dua complete occurrence dilakukan oleh resource yang sama.
 7. O_Cancelled diikuti aktivitas lain sebelum O_Accepted.
+
