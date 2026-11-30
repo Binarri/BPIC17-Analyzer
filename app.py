@@ -10,6 +10,7 @@ from PySide6.QtCore import (
     QModelIndex,
     QSortFilterProxyModel,
     QThread,
+    QObject,
     Signal,
     Qt,
 )
@@ -64,6 +65,7 @@ from modules.inductive_miner import discover_inductive
 from modules.soundness import check_soundness
 from modules.petri_net_viewer import PetriNetViewer
 from modules.soundness_report import soundness_report_html
+from modules.model_quality import calculate_fitness, calculate_precision
 
 # Batas waktu pemeriksaan soundness (WOFLAN PM4Py) untuk model Inductive Miner.
 INDUCTIVE_SOUNDNESS_TIMEOUT = 60
@@ -375,6 +377,49 @@ class InductiveSoundnessWorker(QThread):
 
             self.failed.emit(message)
 
+class ModelQualityWorker(QObject):
+    """
+    Worker QObject untuk menghitung Fitness dan Precision di thread terpisah.
+
+    Pemisahan QObject + QThread dipakai agar lifecycle worker jelas dan
+    thread dapat ditutup dengan rapi setelah perhitungan selesai.
+    """
+
+    succeeded = Signal(object)
+    failed = Signal(str)
+    finished = Signal()
+
+    def __init__(self, dataframe, result):
+        super().__init__()
+        self.dataframe = dataframe
+        self.result = result
+
+    def run(self):
+        try:
+            fitness = calculate_fitness(
+                self.dataframe,
+                self.result["net"],
+                self.result["initial_marking"],
+                self.result["final_marking"],
+            )
+
+            precision = calculate_precision(
+                self.dataframe,
+                self.result["net"],
+                self.result["initial_marking"],
+                self.result["final_marking"],
+            )
+
+            self.succeeded.emit({
+                "fitness": fitness,
+                "precision": precision,
+            })
+        except Exception as error:
+            self.failed.emit(f"{type(error).__name__}: {error}")
+        finally:
+            self.finished.emit()
+
+
 class Exercise117CEWorker(QThread):
     """Menghitung Exercise 11.7 C-E di background thread."""
 
@@ -469,6 +514,10 @@ class MainWindow(QMainWindow):
         self.worker_117_ce = None
         self.worker_alpha = None
         self.worker_inductive = None
+        self.worker_alpha_quality = None
+        self.worker_inductive_quality = None
+        self.thread_alpha_quality = None
+        self.thread_inductive_quality = None
         self.case_data = None
         self.result_117 = None      # hasil analisis 11.7 A-B yang sedang tampil
         self.result_alpha = None
@@ -1792,6 +1841,30 @@ class MainWindow(QMainWindow):
 
         page_layout.addLayout(result_layout)
 
+        # ---------------- MODEL QUALITY (F12 - Tiwi) ----------------
+        quality_label = QLabel("Model Quality — Fitness & Precision")
+        quality_label.setStyleSheet("font-weight: bold;")
+        page_layout.addWidget(quality_label)
+
+        quality_layout = QGridLayout()
+        quality_layout.setHorizontalSpacing(20)
+        quality_layout.setVerticalSpacing(10)
+
+        quality_layout.addWidget(QLabel("Fitness:"), 0, 0)
+        self.alpha_fitness_value = QLabel("-")
+        quality_layout.addWidget(self.alpha_fitness_value, 0, 1)
+
+        quality_layout.addWidget(QLabel("Precision:"), 1, 0)
+        self.alpha_precision_value = QLabel("-")
+        quality_layout.addWidget(self.alpha_precision_value, 1, 1)
+
+        page_layout.addLayout(quality_layout)
+
+        self.alpha_quality_button = QPushButton("Hitung Fitness & Precision")
+        self.alpha_quality_button.setEnabled(False)
+        self.alpha_quality_button.clicked.connect(self.calculate_alpha_quality)
+        page_layout.addWidget(self.alpha_quality_button)
+
         # ---------------- DIAGNOSTICS ----------------
         diagnostics_label = QLabel("Soundness Diagnostics")
         diagnostics_label.setStyleSheet(
@@ -1826,9 +1899,11 @@ class MainWindow(QMainWindow):
             self.alpha_events_value, self.alpha_parameters_value,
             self.alpha_pm4py_value, self.alpha_time_value,
             self.alpha_soundness_value,
+            self.alpha_fitness_value, self.alpha_precision_value,
         ):
             label.setText("-")
         self.alpha_diagnostics.clear()
+        self.alpha_quality_button.setEnabled(False)
         self.alpha_viewer.clear(viewer_message)
 
     def reset_inductive_display(self, viewer_message="Belum ada model. Jalankan discovery terlebih dahulu."):
@@ -1841,9 +1916,11 @@ class MainWindow(QMainWindow):
             "inductive_pm4py_value", "inductive_time_value",
             "inductive_soundness_time_value", "inductive_total_time_value",
             "inductive_soundness_value",
+            "inductive_fitness_value", "inductive_precision_value",
         ):
             getattr(self, attribute).setText("-")
         self.inductive_diagnostics.clear()
+        self.inductive_quality_button.setEnabled(False)
         self.inductive_viewer.clear(viewer_message)
 
     # ------------------------------------------------------------------
@@ -1921,8 +1998,102 @@ class MainWindow(QMainWindow):
             "Status: Alpha Miner dan soundness berhasil dijalankan."
         )
 
+        self.alpha_fitness_value.setText("-")
+        self.alpha_precision_value.setText("-")
+        self.alpha_quality_button.setEnabled(True)
+
         # F10: gambar Petri net dari hasil discovery ini (tanpa discovery ulang)
         self.alpha_viewer.show_model(result)
+
+    def calculate_alpha_quality(self):
+        if self.active_data is None:
+            QMessageBox.warning(
+                self,
+                "Dataset Belum Ada",
+                "Impor dataset XES terlebih dahulu.",
+            )
+            return
+
+        if self.result_alpha is None:
+            QMessageBox.warning(
+                self,
+                "Model Belum Ada",
+                "Jalankan Alpha Miner terlebih dahulu.",
+            )
+            return
+
+        self.alpha_quality_button.setEnabled(False)
+        self.alpha_fitness_value.setText("Menghitung...")
+        self.alpha_precision_value.setText("Menghitung...")
+        self.alpha_status_label.setText(
+            "Status: Menghitung Fitness dan Precision Alpha Miner..."
+        )
+
+        dataframe = self.active_data["import"]["dataframe"]
+        self.thread_alpha_quality = QThread(self)
+        self.worker_alpha_quality = ModelQualityWorker(
+            dataframe,
+            self.result_alpha,
+        )
+        self.worker_alpha_quality.moveToThread(self.thread_alpha_quality)
+
+        self.thread_alpha_quality.started.connect(
+            self.worker_alpha_quality.run
+        )
+        self.worker_alpha_quality.succeeded.connect(
+            self.on_alpha_quality_succeeded
+        )
+        self.worker_alpha_quality.failed.connect(
+            self.on_alpha_quality_failed
+        )
+        self.worker_alpha_quality.finished.connect(
+            self.on_alpha_quality_finished
+        )
+        self.worker_alpha_quality.finished.connect(
+            self.thread_alpha_quality.quit
+        )
+        self.thread_alpha_quality.finished.connect(
+            self.worker_alpha_quality.deleteLater
+        )
+        self.thread_alpha_quality.finished.connect(
+            self.thread_alpha_quality.deleteLater
+        )
+        self.thread_alpha_quality.finished.connect(
+            self._cleanup_alpha_quality_thread
+        )
+        self.thread_alpha_quality.start()
+
+    def _cleanup_alpha_quality_thread(self):
+        self.worker_alpha_quality = None
+        self.thread_alpha_quality = None
+
+    def on_alpha_quality_succeeded(self, result):
+        fitness = result["fitness"]
+        precision = result["precision"]
+
+        self.alpha_fitness_value.setText(f"{fitness['value']:.6f}")
+        self.alpha_precision_value.setText(f"{precision['value']:.6f}")
+
+        self.alpha_status_label.setText(
+            "Status: Fitness dan Precision Alpha Miner berhasil dihitung."
+        )
+
+    def on_alpha_quality_failed(self, message):
+        self.alpha_fitness_value.setText("N/A")
+        self.alpha_precision_value.setText("N/A")
+        self.alpha_status_label.setText(
+            "Status: Fitness/Precision Alpha Miner gagal dihitung."
+        )
+        QMessageBox.warning(
+            self,
+            "Evaluasi Model Gagal",
+            message,
+        )
+
+    def on_alpha_quality_finished(self):
+        self.alpha_quality_button.setEnabled(
+            self.active_data is not None and self.result_alpha is not None
+        )
 
     def on_alpha_failed(self, message):
         self.reset_alpha_display("Tidak ada model: Alpha Miner gagal.")
@@ -2001,6 +2172,32 @@ class MainWindow(QMainWindow):
             result_layout.addWidget(value, row, 1)
 
         page_layout.addLayout(result_layout)
+
+        # ---------------- MODEL QUALITY (F12 - Tiwi) ----------------
+        quality_label = QLabel("Model Quality — Fitness & Precision")
+        quality_label.setStyleSheet("font-weight: bold;")
+        page_layout.addWidget(quality_label)
+
+        quality_layout = QGridLayout()
+        quality_layout.setHorizontalSpacing(20)
+        quality_layout.setVerticalSpacing(10)
+
+        quality_layout.addWidget(QLabel("Fitness:"), 0, 0)
+        self.inductive_fitness_value = QLabel("-")
+        quality_layout.addWidget(self.inductive_fitness_value, 0, 1)
+
+        quality_layout.addWidget(QLabel("Precision:"), 1, 0)
+        self.inductive_precision_value = QLabel("-")
+        quality_layout.addWidget(self.inductive_precision_value, 1, 1)
+
+        page_layout.addLayout(quality_layout)
+
+        self.inductive_quality_button = QPushButton("Hitung Fitness & Precision")
+        self.inductive_quality_button.setEnabled(False)
+        self.inductive_quality_button.clicked.connect(self.calculate_inductive_quality)
+        page_layout.addWidget(self.inductive_quality_button)
+
+
 
         diagnostics_label = QLabel("Soundness Diagnostics")
         diagnostics_label.setStyleSheet("font-weight: bold;")
@@ -2098,6 +2295,102 @@ class MainWindow(QMainWindow):
 
         # F10: gambar Petri net dari hasil discovery ini (tanpa discovery ulang)
         self.inductive_viewer.show_model(result)
+
+        self.inductive_fitness_value.setText("-")
+        self.inductive_precision_value.setText("-")
+        self.inductive_quality_button.setEnabled(True)
+
+    def calculate_inductive_quality(self):
+        if self.active_data is None:
+            QMessageBox.warning(
+                self,
+                "Dataset Belum Ada",
+                "Impor dataset XES terlebih dahulu.",
+            )
+            return
+
+        if self.result_inductive is None:
+            QMessageBox.warning(
+                self,
+                "Model Belum Ada",
+                "Jalankan Inductive Miner terlebih dahulu.",
+            )
+            return
+
+        self.inductive_quality_button.setEnabled(False)
+        self.inductive_fitness_value.setText("Menghitung...")
+        self.inductive_precision_value.setText("Menghitung...")
+        self.inductive_status_label.setText(
+            "Status: Menghitung Fitness dan Precision Inductive Miner..."
+        )
+
+        dataframe = self.active_data["import"]["dataframe"]
+        self.thread_inductive_quality = QThread(self)
+        self.worker_inductive_quality = ModelQualityWorker(
+            dataframe,
+            self.result_inductive,
+        )
+        self.worker_inductive_quality.moveToThread(
+            self.thread_inductive_quality
+        )
+
+        self.thread_inductive_quality.started.connect(
+            self.worker_inductive_quality.run
+        )
+        self.worker_inductive_quality.succeeded.connect(
+            self.on_inductive_quality_succeeded
+        )
+        self.worker_inductive_quality.failed.connect(
+            self.on_inductive_quality_failed
+        )
+        self.worker_inductive_quality.finished.connect(
+            self.on_inductive_quality_finished
+        )
+        self.worker_inductive_quality.finished.connect(
+            self.thread_inductive_quality.quit
+        )
+        self.thread_inductive_quality.finished.connect(
+            self.worker_inductive_quality.deleteLater
+        )
+        self.thread_inductive_quality.finished.connect(
+            self.thread_inductive_quality.deleteLater
+        )
+        self.thread_inductive_quality.finished.connect(
+            self._cleanup_inductive_quality_thread
+        )
+        self.thread_inductive_quality.start()
+
+    def _cleanup_inductive_quality_thread(self):
+        self.worker_inductive_quality = None
+        self.thread_inductive_quality = None
+
+    def on_inductive_quality_succeeded(self, result):
+        fitness = result["fitness"]
+        precision = result["precision"]
+
+        self.inductive_fitness_value.setText(f"{fitness['value']:.6f}")
+        self.inductive_precision_value.setText(f"{precision['value']:.6f}")
+
+        self.inductive_status_label.setText(
+            "Status: Fitness dan Precision Inductive Miner berhasil dihitung."
+        )
+
+    def on_inductive_quality_failed(self, message):
+        self.inductive_fitness_value.setText("N/A")
+        self.inductive_precision_value.setText("N/A")
+        self.inductive_status_label.setText(
+            "Status: Fitness/Precision Inductive Miner gagal dihitung."
+        )
+        QMessageBox.warning(
+            self,
+            "Evaluasi Model Gagal",
+            message,
+        )
+
+    def on_inductive_quality_finished(self):
+        self.inductive_quality_button.setEnabled(
+            self.active_data is not None and self.result_inductive is not None
+        )
 
     def on_inductive_failed(self, message):
         self.reset_inductive_display("Tidak ada model: Inductive Miner gagal.")
@@ -2295,6 +2588,9 @@ class MainWindow(QMainWindow):
         self.alpha_pm4py_value.setText("-")
         self.alpha_time_value.setText("-")
         self.alpha_soundness_value.setText("-")
+        self.alpha_fitness_value.setText("-")
+        self.alpha_precision_value.setText("-")
+        self.alpha_quality_button.setEnabled(False)
         self.alpha_diagnostics.clear()
         self.inductive_algorithm_value.setText("-")
         self.inductive_cases_value.setText("-")
@@ -2305,6 +2601,9 @@ class MainWindow(QMainWindow):
         self.inductive_soundness_time_value.setText("-")
         self.inductive_total_time_value.setText("-")
         self.inductive_soundness_value.setText("-")
+        self.inductive_fitness_value.setText("-")
+        self.inductive_precision_value.setText("-")
+        self.inductive_quality_button.setEnabled(False)
         self.inductive_diagnostics.clear()
         self.alpha_viewer.clear()        # model dataset lama tidak berlaku lagi
         self.inductive_viewer.clear()
