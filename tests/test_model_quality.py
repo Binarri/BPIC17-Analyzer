@@ -310,3 +310,37 @@ def test_calculate_model_quality_keeps_other_metrics_when_one_fails(monkeypatch)
     assert result["fitness"]["value"] is not None
     assert result["precision"]["value"] is not None
     assert result["simplicity"]["value"] is not None
+
+
+def test_fast_precision_equals_pm4py_function():
+    """Jalur cepat harus identik dengan pm4py.precision_token_based_replay."""
+    import random
+
+    random.seed(3)
+    rows = []
+    for case in range(60):
+        trace = ["A"] + random.choice(
+            [["B", "C"], ["C", "B"], ["B", "B", "C"], ["B"]]
+        ) + random.choice([["D"], ["D", "E"]])
+        for index, activity in enumerate(trace):
+            rows.append({
+                "case:concept:name": str(case),
+                "concept:name": activity,
+                "time:timestamp": f"2024-01-01 10:{index:02d}:00",
+            })
+    log = pm4py.format_dataframe(
+        pd.DataFrame(rows),
+        case_id="case:concept:name",
+        activity_key="concept:name",
+        timestamp_key="time:timestamp",
+    )
+    for discover in (
+        pm4py.discover_petri_net_alpha,
+        pm4py.discover_petri_net_inductive,
+    ):
+        net, im, fm = discover(log)
+        expected = pm4py.precision_token_based_replay(log, net, im, fm)
+        fast = calculate_precision(log, net, im, fm)
+        exact = calculate_precision(log, net, im, fm, exact=True)
+        assert fast["value"] == pytest.approx(expected, abs=1e-12)
+        assert exact["value"] == pytest.approx(expected, abs=1e-12)

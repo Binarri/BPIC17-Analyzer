@@ -261,6 +261,7 @@ class AlphaSoundnessWorker(QThread):
                 discovery["net"],
                 discovery["initial_marking"],
                 discovery["final_marking"],
+                timeout_seconds=60,
             )
 
             discovery["soundness"] = soundness
@@ -380,11 +381,12 @@ class InductiveSoundnessWorker(QThread):
             self.failed.emit(message)
 
 class ModelQualityWorker(QObject):
-    """Worker evaluasi empat dimensi kualitas dalam thread terpisah."""
+    """Worker evaluasi empat dimensi kualitas."""
 
     succeeded = Signal(object)
     failed = Signal(str)
     finished = Signal()
+    metric_completed = Signal(str, object)
 
     def __init__(self, dataframe, result):
         super().__init__()
@@ -398,10 +400,17 @@ class ModelQualityWorker(QObject):
                 self.result["net"],
                 self.result["initial_marking"],
                 self.result["final_marking"],
+                progress_callback=self.metric_completed.emit,
+                cache=self.result.setdefault("_quality_cache", {}),
             )
+
             self.succeeded.emit(quality)
+
         except Exception as error:
-            self.failed.emit(f"{type(error).__name__}: {error}")
+            self.failed.emit(
+                f"{type(error).__name__}: {error}"
+            )
+
         finally:
             self.finished.emit()
 
@@ -1882,8 +1891,6 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     def reset_alpha_display(self, viewer_message="Belum ada model. Jalankan discovery terlebih dahulu."):
         self.result_alpha = None
-        if self.active_data is not None:
-            self.active_data.pop("alpha_discovery", None)
         for label in (
             self.alpha_algorithm_value, self.alpha_cases_value,
             self.alpha_events_value, self.alpha_parameters_value,
@@ -1900,8 +1907,6 @@ class MainWindow(QMainWindow):
 
     def reset_inductive_display(self, viewer_message="Belum ada model. Jalankan discovery terlebih dahulu."):
         self.result_inductive = None
-        if self.active_data is not None:
-            self.active_data.pop("inductive_discovery", None)
         for attribute in (
             "inductive_algorithm_value", "inductive_cases_value",
             "inductive_events_value", "inductive_parameters_value",
@@ -1927,6 +1932,14 @@ class MainWindow(QMainWindow):
                 self,
                 "Dataset Belum Ada",
                 "Impor dataset XES terlebih dahulu.",
+            )
+            return
+
+        cached = self.active_data.get("alpha_discovery")
+        if cached is not None:
+            self.on_alpha_succeeded(cached)
+            self.alpha_status_label.setText(
+                "Status: Menggunakan hasil Alpha Miner yang sudah tersimpan."
             )
             return
 
@@ -2051,6 +2064,9 @@ class MainWindow(QMainWindow):
         self.worker_alpha_quality.succeeded.connect(
             self.on_alpha_quality_succeeded
         )
+        self.worker_alpha_quality.metric_completed.connect(
+            self.on_alpha_metric_completed
+        )
         self.worker_alpha_quality.failed.connect(
             self.on_alpha_quality_failed
         )
@@ -2074,6 +2090,30 @@ class MainWindow(QMainWindow):
     def _cleanup_alpha_quality_thread(self):
         self.worker_alpha_quality = None
         self.thread_alpha_quality = None
+
+    def on_alpha_metric_completed(self, name, metric):
+        labels = {
+            "fitness": self.alpha_fitness_value,
+            "precision": self.alpha_precision_value,
+            "generalization": self.alpha_generalization_value,
+            "simplicity": self.alpha_simplicity_value,
+        }
+
+        label = labels[name]
+        value = metric["value"]
+        error = metric["error"]
+
+        label.setText(
+            f"{value:.6f}" if value is not None else "N/A"
+        )
+
+        label.setToolTip(
+            error or "Berhasil dihitung menggunakan PM4Py."
+        )
+
+        self.alpha_status_label.setText(
+            f"Status: Metrik {name.capitalize()} selesai."
+        )
 
     def on_alpha_quality_succeeded(self, result):
         metric_labels = {
@@ -2258,6 +2298,14 @@ class MainWindow(QMainWindow):
             )
             return
 
+        cached = self.active_data.get("inductive_discovery")
+        if cached is not None:
+            self.on_inductive_succeeded(cached)
+            self.inductive_status_label.setText(
+                "Status: Menggunakan hasil Inductive Miner yang sudah tersimpan."
+            )
+            return
+
         self.run_inductive_button.setEnabled(False)
         self.reset_inductive_display("Menunggu hasil discovery Inductive Miner...")
         self.inductive_status_label.setText(
@@ -2384,6 +2432,9 @@ class MainWindow(QMainWindow):
         self.worker_inductive_quality.succeeded.connect(
             self.on_inductive_quality_succeeded
         )
+        self.worker_inductive_quality.metric_completed.connect(
+            self.on_inductive_metric_completed
+        )
         self.worker_inductive_quality.failed.connect(
             self.on_inductive_quality_failed
         )
@@ -2407,6 +2458,27 @@ class MainWindow(QMainWindow):
     def _cleanup_inductive_quality_thread(self):
         self.worker_inductive_quality = None
         self.thread_inductive_quality = None
+
+    def on_inductive_metric_completed(self, name, metric):
+        labels = {
+            "fitness": self.inductive_fitness_value,
+            "precision": self.inductive_precision_value,
+            "generalization": self.inductive_generalization_value,
+            "simplicity": self.inductive_simplicity_value,
+        }
+        label = labels[name]
+        value = metric["value"]
+        error = metric["error"]
+
+        label.setText(
+            f"{value:.6f}" if value is not None else "N/A"
+        )
+        label.setToolTip(
+            error or "Berhasil dihitung menggunakan PM4Py."
+        )
+        self.inductive_status_label.setText(
+            f"Status: Metrik {name.capitalize()} selesai."
+        )
 
     def on_inductive_quality_succeeded(self, result):
         metric_labels = {
