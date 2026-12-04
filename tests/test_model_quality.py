@@ -2,7 +2,12 @@ import pytest
 import pandas as pd
 import pm4py
 
-from app import calculate_fitness, calculate_precision
+from modules.model_quality import calculate_fitness, calculate_precision
+from modules.model_quality import (
+    calculate_generalization,
+    calculate_simplicity,
+    calculate_model_quality,
+)
 
 
 def create_test_log():
@@ -247,3 +252,61 @@ def test_precision_without_marking():
             None,
             None,
         )
+
+# ----------------------------------------------------------------------
+# Pengujian tambahan Binar: Generalization, Simplicity, dan integrasi F12
+# ----------------------------------------------------------------------
+def test_calculate_generalization():
+    log = create_test_log()
+    event_log, net, im, fm = create_test_model(log)
+
+    result = calculate_generalization(event_log, net, im, fm)
+
+    assert isinstance(result, dict)
+    assert isinstance(result["value"], float)
+    assert "pm4py_version" in result
+
+
+def test_calculate_simplicity():
+    log = create_test_log()
+    event_log, net, im, fm = create_test_model(log)
+
+    result = calculate_simplicity(net, im, fm)
+
+    assert isinstance(result, dict)
+    assert isinstance(result["value"], float)
+    assert "pm4py_version" in result
+
+
+def test_calculate_model_quality_returns_all_four_metrics():
+    log = create_test_log()
+    event_log, net, im, fm = create_test_model(log)
+
+    result = calculate_model_quality(event_log, net, im, fm)
+
+    assert set(result) == {"fitness", "precision", "generalization", "simplicity"}
+    for metric in result.values():
+        assert set(metric) == {"value", "error"}
+        assert metric["error"] is None
+        assert isinstance(metric["value"], float)
+
+
+def test_calculate_model_quality_keeps_other_metrics_when_one_fails(monkeypatch):
+    from modules import model_quality
+
+    log = create_test_log()
+    event_log, net, im, fm = create_test_model(log)
+
+    def fail_generalization(*args):
+        raise RuntimeError("generalization test failure")
+
+    monkeypatch.setattr(
+        model_quality, "calculate_generalization", fail_generalization
+    )
+    result = calculate_model_quality(event_log, net, im, fm)
+
+    assert result["generalization"]["value"] is None
+    assert "generalization test failure" in result["generalization"]["error"]
+    assert result["fitness"]["value"] is not None
+    assert result["precision"]["value"] is not None
+    assert result["simplicity"]["value"] is not None
