@@ -307,8 +307,8 @@ class StatisticsPanel(QWidget):
                 ax.spines[side].set_visible(False)
 
         for key, series, color in (
-            ("events", result["events_time"], "#555555"),
-            ("active", result["active_time"], "#555555"),
+            ("events", result["events_time"], "#1E3A8A"),
+            ("active", result["active_time"], "#0F766E"),
         ):
             fig, canvas = self.figures[key]
             fig.clear()
@@ -331,7 +331,7 @@ class StatisticsPanel(QWidget):
             fig.clear()
             ax = fig.add_subplot(111)
             if len(values):
-                ax.hist(values, bins=30, color="#777777", edgecolor="white", alpha=0.85)
+                ax.hist(values, bins=30, color="#2563EB", edgecolor="white", alpha=0.85)
             ax.set_xlabel(xlabel, fontsize=7)
             style(ax)
             fig.tight_layout()
