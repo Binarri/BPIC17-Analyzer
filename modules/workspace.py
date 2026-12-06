@@ -151,6 +151,7 @@ def _run_soundness(inputs, params, progress=None):
     model = inputs["model"]
     soundness = check_soundness(*_model_tuple(model.data),
                                 timeout_seconds=int(params.get("timeout", 60)))
+    model.data["soundness"] = soundness  # ikut tampil di tabel perbandingan model
     data = {"model_name": model.name, "net": model.data["net"], "soundness": soundness}
     return [("soundness", f"Soundness — {model.name}", data, soundness["status"])]
 
@@ -188,6 +189,7 @@ def _run_quality(inputs, params, progress=None):
 
     log, model = inputs["log"], inputs["model"]
     quality = calculate_model_quality(log.data["dataframe"], *_model_tuple(model.data))
+    model.data["quality"] = quality  # ikut tampil di tabel perbandingan model
     quality = dict(quality)
     quality["log_name"], quality["model_name"] = log.name, model.name
     return [("quality", f"Kualitas — {model.name}", quality, f"4 dimensi pada log {log.name}")]
@@ -251,6 +253,44 @@ ACTIONS = (
 )
 
 ACTIONS_BY_KEY = {a.key: a for a in ACTIONS}
+
+
+QUALITY_KEYS = ("fitness", "precision", "generalization", "simplicity")
+
+
+def compare_models(workspace):
+    """
+    Tabel perbandingan semua Petri net di workspace (satu baris per model):
+    algoritma, parameter, ukuran net, waktu discovery, soundness, dan empat
+    dimensi kualitas bila sudah dihitung (dari tab Discovery atau action).
+    """
+    import pandas as pd
+
+    rows = []
+    for obj in workspace.objects("model"):
+        model = obj.data
+        net = model["net"]
+        params = model.get("parameters")
+        if isinstance(params, dict):
+            params = ", ".join(f"{k}={v:g}" if isinstance(v, (int, float)) else f"{k}={v}"
+                               for k, v in params.items())
+        quality = model.get("quality") or {}
+        row = {
+            "Model": obj.name,
+            "Soundness": (model.get("soundness") or {}).get("status", "belum diperiksa"),
+        }
+        for key in QUALITY_KEYS:
+            row[key.capitalize()] = (quality.get(key) or {}).get("value")
+        row.update({
+            "Place": len(net.places),
+            "Transition": len(net.transitions),
+            "Arc": len(net.arcs),
+            "Discovery (detik)": model.get("discovery_time"),
+            "Algoritma": model.get("algorithm", "-"),
+            "Parameter": params or "-",
+        })
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def actions_for(kinds):

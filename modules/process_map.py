@@ -38,26 +38,51 @@ METRICS = {
 PERFORMANCE_METRICS = ("mean", "median", "sum", "max")
 
 
-def generate_dfg_image(dataframe, mode="frequency"):
+def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
     """
-    Menghasilkan gambar DFG (PNG) dari DataFrame event log.
-    mode: 'frequency' atau 'performance'
+    Menghasilkan gambar DFG statis (PNG) dari DataFrame event log.
+
+    mode: 'frequency' atau 'performance'.
+    max_edges: bila > 0, hanya N panah teratas yang digambar (frekuensi
+        terbesar, atau waktu rata-rata terbesar untuk mode performance);
+        aktivitas yang tidak lagi punya panah ikut disembunyikan.
     Mengembalikan path file gambar PNG sementara.
     """
+    from pm4py.visualization.dfg import visualizer as dfg_visualizer
+
     if dataframe is None or dataframe.empty:
-        raise ValueError("DataFrame kosong.")
+        raise ValueError("Event log kosong, tidak dapat membuat Process Map.")
 
-    tmp_dir = Path(tempfile.gettempdir())
-    out_path = tmp_dir / f"pm_dfg_{mode}.png"
-    dataframe = dataframe.copy(deep=False)  # PM4Py menambah kolom ke DataFrame input
-
+    # Salinan dangkal: PM4Py menambahkan kolom 'start_timestamp' ke input.
+    dataframe = dataframe.copy(deep=False)
     if mode == "performance":
-        perf_dfg, start_acts, end_acts = pm4py.discover_performance_dfg(dataframe)
-        pm4py.save_vis_performance_dfg(perf_dfg, start_acts, end_acts, str(out_path))
+        dfg, _, _ = pm4py.discover_performance_dfg(dataframe)
+        variant = dfg_visualizer.Variants.PERFORMANCE
     else:
-        dfg, start_acts, end_acts = pm4py.discover_dfg(dataframe)
-        pm4py.save_vis_dfg(dfg, start_acts, end_acts, str(out_path))
+        dfg, _, _ = pm4py.discover_dfg(dataframe)
+        variant = dfg_visualizer.Variants.FREQUENCY
 
+    if max_edges and len(dfg) > max_edges:
+        def weight(item):
+            value = item[1]
+            return value["mean"] if isinstance(value, dict) else value
+        dfg = dict(sorted(dfg.items(), key=weight, reverse=True)[:max_edges])
+
+    # Hanya aktivitas yang masih punya panah, agar tidak ada node yatim.
+    active_nodes = {activity for edge in dfg for activity in edge}
+    filtered_log = dataframe[dataframe[ACTIVITY].isin(active_nodes)]
+
+    gviz = dfg_visualizer.apply(
+        dfg,
+        log=filtered_log,
+        variant=variant,
+        parameters={dfg_visualizer.Variants.FREQUENCY.value.Parameters.FORMAT: "png"},
+    )
+    # Kerapatan Graphviz agar garis lebih rapi.
+    gviz.graph_attr.update(rankdir="TB", nodesep="0.6", ranksep="0.8", splines="polyline")
+
+    out_path = Path(tempfile.gettempdir()) / f"pm_dfg_{mode}.png"
+    dfg_visualizer.save(gviz, str(out_path))
     return str(out_path)
 
 

@@ -138,6 +138,7 @@ Aplikasi bersifat *general-purpose*: semua fitur bekerja pada event log apa pun 
    - *Workspace* berisi event log (otomatis saat impor, atau log aktif hasil filter), Petri net (hasil discovery atau **impor PNML**), dan hasil analisis.
    - *Actions*: Alpha / Inductive / Heuristics Miner, *Analyze with Woflan* (soundness), *Replay log: token-based*, *Replay log: alignments*, dan *Evaluate model quality*. Action yang inputnya belum tersedia dinonaktifkan; hasil action masuk kembali ke workspace.
    - **Conformance checking**: *token-based replay* (log fitness, case fit, missing/remaining token, transisi bermasalah) dan *alignments* (log move, model move, deviasi per case/varian/aktivitas, batas waktu per varian, tombol hentikan). Replay dilakukan per varian lalu dipetakan ke case; hasilnya sama dengan `pm4py.fitness_token_based_replay` dan `pm4py.fitness_alignments`. Double-click case untuk melihat trace; tabel dapat diekspor ke CSV.
+   - **Bandingkan semua model**: tabel perbandingan semua Petri net di workspace (soundness, fitness, precision, generalization, simplicity, ukuran net, waktu discovery, parameter), dapat diekspor ke CSV.
    - **Impor/ekspor PNML** sehingga model dapat dibuka di ProM atau model dari ProM dapat dievaluasi di aplikasi (marking yang tidak tersimpan ditebak dari place source/sink).
 10. **Case Explorer & Export**: Pencarian dan inspeksi *trace* per *Case ID*, serta ekspor *event log* aktif ke format `.xes` atau `.csv`.
 

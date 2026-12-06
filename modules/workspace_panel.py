@@ -43,7 +43,9 @@ from PySide6.QtWidgets import (
 from modules.pnml_io import export_pnml, import_pnml
 from modules.petri_net_viewer import PetriNetViewer
 from modules.soundness_report import soundness_report_html
-from modules.workspace import ACTIONS, KIND_LABELS, Workspace, add_outputs, execute_action
+from modules.workspace import (
+    ACTIONS, KIND_LABELS, Workspace, add_outputs, compare_models, execute_action,
+)
 
 CASE_KEY = "case:concept:name"
 ACTIVITY_KEY = "concept:name"
@@ -358,6 +360,12 @@ class WorkspacePanel(QWidget):
         import_button = QPushButton("Impor PNML...")
         import_button.clicked.connect(self._import_pnml)
         layout.addWidget(import_button)
+        self.compare_button = QPushButton("Bandingkan semua model")
+        self.compare_button.setToolTip(
+            "Tabel perbandingan semua Petri net: ukuran, soundness, dan 4 dimensi kualitas."
+        )
+        self.compare_button.clicked.connect(self.show_comparison)
+        layout.addWidget(self.compare_button)
         self.export_button = QPushButton("Ekspor PNML...")
         self.export_button.clicked.connect(self._export_pnml)
         layout.addWidget(self.export_button)
@@ -431,7 +439,25 @@ class WorkspacePanel(QWidget):
         self.model_viewer = PetriNetViewer("Petri net")
         self.conformance_view = ConformanceView()
         self.conformance_view.case_requested.connect(self._on_case_requested)
-        for widget in (self.empty_view, self.text_view, self.model_viewer, self.conformance_view):
+        self.compare_view = QWidget()
+        compare_layout = QVBoxLayout(self.compare_view)
+        compare_layout.setContentsMargins(0, 0, 0, 0)
+        self.compare_note = QLabel(
+            "Kualitas terisi setelah dihitung di tab Process Discovery atau lewat action "
+            "\"Evaluate model quality\"; soundness lewat discovery atau action Woflan."
+        )
+        self.compare_note.setWordWrap(True)
+        compare_layout.addWidget(self.compare_note)
+        self.compare_table = make_table()
+        compare_layout.addWidget(self.compare_table, 1)
+        compare_row = QHBoxLayout()
+        compare_row.addStretch()
+        compare_export = QPushButton("Ekspor perbandingan ke CSV")
+        compare_export.clicked.connect(self._export_comparison)
+        compare_row.addWidget(compare_export)
+        compare_layout.addLayout(compare_row)
+        for widget in (self.empty_view, self.text_view, self.model_viewer, self.conformance_view,
+                       self.compare_view):
             self.views.addWidget(widget)
         layout.addWidget(self.views, 1)
         return box
@@ -465,14 +491,38 @@ class WorkspacePanel(QWidget):
         if select or self.object_list.count() == 1:
             self.object_list.setCurrentItem(item)
         self._refresh_actions()
+        self._update_object_buttons()
 
     def _selected_object(self):
         item = self.object_list.currentItem()
         return None if item is None else self.workspace.get(item.data(Qt.ItemDataRole.UserRole))
 
+    def show_comparison(self):
+        table = compare_models(self.workspace)
+        if table.empty:
+            QMessageBox.information(self, "Workspace", "Belum ada Petri net di workspace.")
+            return
+        self.object_list.blockSignals(True)
+        self.object_list.setCurrentRow(-1)
+        self.object_list.blockSignals(False)
+        self._update_object_buttons()
+        fill_table(self.compare_table, table)
+        self.view_title.setText(f"View — Perbandingan {len(table)} model")
+        self.views.setCurrentWidget(self.compare_view)
+
+    def _export_comparison(self):
+        df = self.compare_table.source_model.frame()
+        if df.empty:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Ekspor perbandingan", "perbandingan_model.csv",
+                                              "CSV Files (*.csv)")
+        if path:
+            df.to_csv(path, index=False, encoding="utf-8-sig")
+
     def _update_object_buttons(self):
         obj = self._selected_object()
         self.export_button.setEnabled(obj is not None and obj.kind == "model")
+        self.compare_button.setEnabled(bool(self.workspace.objects("model")))
         self.rename_button.setEnabled(obj is not None)
         self.remove_button.setEnabled(obj is not None)
 

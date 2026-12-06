@@ -8,7 +8,7 @@ from modules import conformance
 from modules.heuristics_miner import discover_heuristics
 from modules.inductive_miner import discover_inductive
 from modules.pnml_io import export_pnml, guess_final_marking, import_pnml
-from modules.workspace import ACTIONS, Workspace, actions_for, run_action
+from modules.workspace import ACTIONS, Workspace, actions_for, compare_models, run_action
 
 CASE, ACT, TS = "case:concept:name", "concept:name", "time:timestamp"
 
@@ -262,3 +262,25 @@ def test_run_action_validates_inputs(clean_log):
         run_action(ws, "token_replay", {"log": log.oid})
     with pytest.raises(ValueError):
         run_action(ws, "soundness", {"model": log.oid})
+
+
+def test_compare_models_collects_soundness_and_quality(clean_log):
+    ws = Workspace()
+    log = ws.add("log", "log", {"dataframe": clean_log})
+    (alpha,) = run_action(ws, "alpha", {"log": log.oid})
+    (hm,) = run_action(ws, "heuristics", {"log": log.oid})
+    table = compare_models(ws)
+    assert list(table["Model"]) == [alpha.name, hm.name]
+    assert set(table["Soundness"]) == {"belum diperiksa"}
+    assert table["Fitness"].isna().all()
+    run_action(ws, "quality", {"log": log.oid, "model": alpha.oid})
+    run_action(ws, "soundness", {"model": alpha.oid}, {"timeout": 30})
+    row = compare_models(ws).set_index("Model").loc[alpha.name]
+    assert row["Fitness"] == pytest.approx(1.0)
+    assert row["Soundness"] == "Sound"
+    assert row["Place"] == len(alpha.data["net"].places)
+    assert "dependency_threshold=0.5" in compare_models(ws).set_index("Model").loc[hm.name, "Parameter"]
+
+
+def test_compare_models_empty_workspace():
+    assert compare_models(Workspace()).empty

@@ -1545,6 +1545,8 @@ class MainWindow(QMainWindow):
         self.thread_alpha_quality.start()
 
     def on_alpha_quality_succeeded(self, result):
+        if self.result_alpha is not None:
+            self.result_alpha["quality"] = result  # dipakai tabel perbandingan Workspace
         for k, lbl in [
             ("fitness", self.alpha_fitness_value),
             ("precision", self.alpha_precision_value),
@@ -1574,6 +1576,13 @@ class MainWindow(QMainWindow):
         self.inductive_parameters_value.setText(f"noise_threshold = {result['parameters']['noise_threshold']}")
         self.inductive_pm4py_value.setText(result["pm4py_version"])
         self.inductive_time_value.setText(f"{result['discovery_time']:.4f} detik")
+        perf = result.get("performance", {})
+        self.inductive_soundness_time_value.setText(
+            f"{perf['soundness_time']:.4f} detik" if "soundness_time" in perf else "-"
+        )
+        self.inductive_total_time_value.setText(
+            f"{perf['total_time']:.4f} detik" if "total_time" in perf else "-"
+        )
         self.inductive_soundness_value.setText(result["soundness"]["status"])
         self.inductive_diagnostics.setHtml(soundness_report_html(result["net"], result["soundness"], result["algorithm"]))
         self.inductive_quality_button.setEnabled(True)
@@ -1597,6 +1606,8 @@ class MainWindow(QMainWindow):
         self.thread_inductive_quality.start()
 
     def on_inductive_quality_succeeded(self, result):
+        if self.result_inductive is not None:
+            self.result_inductive["quality"] = result
         for k, lbl in [
             ("fitness", self.inductive_fitness_value),
             ("precision", self.inductive_precision_value),
@@ -1740,6 +1751,8 @@ class MainWindow(QMainWindow):
         self.thread_heuristics_quality.start()
 
     def on_heuristics_quality_succeeded(self, result):
+        if self.result_heuristics is not None:
+            self.result_heuristics["quality"] = result
         for key, label in self.heuristics_quality_labels.items():
             value = result[key]["value"]
             label.setText(f"{value:.6f}" if value is not None else "N/A")
