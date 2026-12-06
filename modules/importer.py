@@ -23,8 +23,9 @@ def import_xes(file_path):
     if not path.is_file():
         raise FileNotFoundError(f"File tidak ditemukan: {path}")
 
-    if path.suffix.lower() != ".xes":
-        raise ValueError("File harus berformat .xes.")
+    # .xes atau .xes.gz (format unduhan 4TU) dibaca langsung oleh PM4Py.
+    if not path.name.lower().endswith((".xes", ".xes.gz")):
+        raise ValueError("File harus berformat .xes atau .xes.gz.")
 
     started = perf_counter()
 

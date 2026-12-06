@@ -44,3 +44,9 @@ def test_discover_alpha_empty_log():
         assert False
     except ValueError:
         assert True
+
+def test_discover_alpha_tidak_mengubah_dataframe_input():
+    dataframe = create_test_log()
+    before = list(dataframe.columns)
+    discover_alpha(dataframe)
+    assert list(dataframe.columns) == before

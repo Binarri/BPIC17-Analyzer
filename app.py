@@ -52,8 +52,10 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 
 from modules.importer import import_xes
+from modules.csv_import import import_csv
+from modules.csv_mapping_dialog import CsvMappingDialog
 from modules.overview import generate_overview
-from modules.filtering import apply_filters, get_filter_bounds
+from modules.filter_panel import FilterPanel
 from modules.exercise_11_7_ab import (
     CASE_COLUMN,
     TIMESTAMP_COLUMN,
@@ -69,7 +71,8 @@ from modules.soundness import check_soundness
 from modules.petri_net_viewer import PetriNetViewer
 from modules.soundness_report import soundness_report_html
 from modules.model_quality import calculate_model_quality
-from modules.process_map import generate_dfg_image
+from modules.process_map_panel import ProcessMapPanel
+from modules.statistics_panel import StatisticsPanel
 from modules.variants import analyze_variants
 from modules.exporter import export_filtered_xes, export_filtered_csv
 
@@ -217,13 +220,15 @@ class ImportWorker(QThread):
     import_failed = Signal(str)
     overview_failed = Signal(str)
 
-    def __init__(self, file_path):
+    def __init__(self, file_path, loader=None):
+        """loader: fungsi pemuat event log (default import_xes); dipakai juga untuk CSV."""
         super().__init__()
         self.file_path = file_path
+        self.loader = loader or (lambda: import_xes(file_path))
 
     def run(self):
         try:
-            result = import_xes(self.file_path)
+            result = self.loader()
             self.imported.emit(result)
         except Exception as error:
             self.import_failed.emit(f"{type(error).__name__}: {error}")
@@ -361,9 +366,9 @@ class MainWindow(QMainWindow):
         ("Process Discovery", "Alpha Miner & Inductive Miner"),
         ("Process Maps", "Visualisasi Directly-Follows Graph (DFG)"),
         ("Process Analysis", "Analisis pengulangan aktivitas & resource"),
-        ("Performance Analysis", "Statistik waktu siklus dan durasi aktivitas"),
+        ("Statistics", "Statistik ala Disco: overview, aktivitas, resource, case, dan atribut"),
         ("Variants", "Daftar varian jalur proses"),
-        ("Filters", "Filter tanggal, aktivitas, resource, durasi, & urutan"),
+        ("Filters", "Tumpukan filter ala Disco: timeframe, performance, endpoints, attribute, variation, follower"),
         ("Case Explorer", "Pencarian dan inspeksi trace per Case ID"),
         ("Model Evaluation", "Soundness & 4 dimensi kualitas model"),
         ("Reports & Export", "Ekspor event log dan hasil analisis"),
@@ -601,7 +606,7 @@ class MainWindow(QMainWindow):
             QPushButton:hover { background-color: #1D4ED8; }
             QPushButton:disabled { background-color: #94A3B8; }
 
-            QLineEdit, QComboBox, QDateTimeEdit, QDoubleSpinBox {
+            QLineEdit, QComboBox, QDateTimeEdit, QDoubleSpinBox, QSpinBox {
                 background-color: #FFFFFF; border: 1px solid #CBD5E1;
                 padding: 7px; border-radius: 5px;
             }
@@ -632,7 +637,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(2)
 
         for idx, (label, _) in enumerate(self.SIDEBAR_ITEMS):
-            btn = QPushButton(label)
+            btn = QPushButton(label.replace("&", "&&"))  # '&' tampil literal, bukan mnemonic
             btn.setObjectName("sidebarBtn")
             btn.setCheckable(True)
             btn.clicked.connect(lambda checked=False, i=idx: self.show_page(i))
@@ -861,185 +866,32 @@ class MainWindow(QMainWindow):
     # 2. FILTERS PAGE (Timeframe, Duration, Activity, Resource, Sequence)
     # ------------------------------------------------------------------
     def create_filters_page(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(20, 18, 20, 18)
-        layout.setSpacing(12)
-
-        panel = self.create_panel("Event Log Filtering")
-        p_layout = panel.layout()
-
-        date_row = QHBoxLayout()
-        date_row.addWidget(QLabel("Start Date (UTC):"))
-        self.filter_start_dt = QDateTimeEdit()
-        self.filter_start_dt.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
-        self.filter_start_dt.setCalendarPopup(True)
-        date_row.addWidget(self.filter_start_dt)
-
-        date_row.addWidget(QLabel("End Date (UTC):"))
-        self.filter_end_dt = QDateTimeEdit()
-        self.filter_end_dt.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
-        self.filter_end_dt.setCalendarPopup(True)
-        date_row.addWidget(self.filter_end_dt)
-        p_layout.addLayout(date_row)
-
-        dur_row = QHBoxLayout()
-        dur_row.addWidget(QLabel("Min Duration (Days):"))
-        self.filter_min_dur = QDoubleSpinBox()
-        self.filter_min_dur.setRange(0.0, 10000.0)
-        self.filter_min_dur.setValue(0.0)
-        dur_row.addWidget(self.filter_min_dur)
-
-        dur_row.addWidget(QLabel("Max Duration (Days):"))
-        self.filter_max_dur = QDoubleSpinBox()
-        self.filter_max_dur.setRange(0.0, 10000.0)
-        self.filter_max_dur.setValue(10000.0)
-        dur_row.addWidget(self.filter_max_dur)
-        p_layout.addLayout(dur_row)
-
-        seq_row = QHBoxLayout()
-        seq_row.addWidget(QLabel("Contains Activity:"))
-        self.filter_contains_combo = QComboBox()
-        seq_row.addWidget(self.filter_contains_combo)
-
-        seq_row.addWidget(QLabel("Ends With Activity:"))
-        self.filter_endswith_combo = QComboBox()
-        seq_row.addWidget(self.filter_endswith_combo)
-        p_layout.addLayout(seq_row)
-
-        fol_row = QHBoxLayout()
-        fol_row.addWidget(QLabel("Eventually Follows — From:"))
-        self.filter_follows_from = QComboBox()
-        fol_row.addWidget(self.filter_follows_from)
-
-        fol_row.addWidget(QLabel("To:"))
-        self.filter_follows_to = QComboBox()
-        fol_row.addWidget(self.filter_follows_to)
-        p_layout.addLayout(fol_row)
-
-        lists_row = QHBoxLayout()
-        act_box = QVBoxLayout()
-        act_box.addWidget(QLabel("Filter Activities (kosongkan = semua):"))
-        self.filter_act_list = QListWidget()
-        self.filter_act_list.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
-        self.filter_act_list.setMaximumHeight(150)
-        act_box.addWidget(self.filter_act_list)
-        lists_row.addLayout(act_box)
-
-        res_box = QVBoxLayout()
-        res_box.addWidget(QLabel("Filter Resources (kosongkan = semua):"))
-        self.filter_res_list = QListWidget()
-        self.filter_res_list.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
-        self.filter_res_list.setMaximumHeight(150)
-        res_box.addWidget(self.filter_res_list)
-        lists_row.addLayout(res_box)
-        p_layout.addLayout(lists_row)
-
-        btn_row = QHBoxLayout()
-        self.apply_filter_btn = QPushButton("Apply Filter")
-        self.apply_filter_btn.setEnabled(False)
-        self.apply_filter_btn.clicked.connect(self.apply_active_filters)
-        btn_row.addWidget(self.apply_filter_btn)
-
-        self.reset_filter_btn = QPushButton("Reset Filter")
-        self.reset_filter_btn.setEnabled(False)
-        self.reset_filter_btn.clicked.connect(self.reset_active_filters)
-        btn_row.addWidget(self.reset_filter_btn)
-        btn_row.addStretch()
-        p_layout.addLayout(btn_row)
-
-        self.filter_status_lbl = QLabel("Status: Impor dataset terlebih dahulu.")
-        self.filter_status_lbl.setStyleSheet("color: #64748B;")
-        p_layout.addWidget(self.filter_status_lbl)
-
-        layout.addWidget(panel)
-        layout.addStretch()
-        return page
+        """Halaman Filters: tumpukan filter ala Disco (modules.filter_panel)."""
+        self.filter_panel = FilterPanel()
+        self.filter_panel.filters_applied.connect(self.on_filters_applied)
+        return self.filter_panel
 
     def populate_filter_bounds(self, dataframe):
-        bounds = get_filter_bounds(dataframe)
-        if bounds["min_date"] is not None:
-            self.filter_start_dt.setDateTime(
-                QDateTime.fromSecsSinceEpoch(int(bounds["min_date"].timestamp()), QTimeZone.utc())
-            )
-        if bounds["max_date"] is not None:
-            self.filter_end_dt.setDateTime(
-                QDateTime.fromSecsSinceEpoch(int(bounds["max_date"].timestamp()), QTimeZone.utc())
-            )
-        self.filter_act_list.clear()
-        self.filter_act_list.addItems(bounds["activities"])
-        self.filter_res_list.clear()
-        self.filter_res_list.addItems(bounds["resources"])
-        for combo in (
-            self.filter_contains_combo,
-            self.filter_endswith_combo,
-            self.filter_follows_from,
-            self.filter_follows_to,
-        ):
-            combo.clear()
-            combo.addItem("(Semua)")
-            combo.addItems(bounds["activities"])
-        self.apply_filter_btn.setEnabled(True)
-        self.reset_filter_btn.setEnabled(True)
-        self.filter_status_lbl.setText("Status: Filter siap digunakan pada dataset aktif.")
+        """Event log baru: tumpukan filter dikosongkan dan opsi diambil dari log ini."""
+        self.filter_panel.set_log(dataframe)
 
-    def apply_active_filters(self):
+    def on_filters_applied(self, filtered, steps):
+        """Terapkan hasil tumpukan filter ke seluruh halaman (None = log asli)."""
         if self.active_data is None:
             return
-        raw_df = self.active_data["import"]["dataframe"]
-        start_dt = self.filter_start_dt.dateTime().toPython()
-        end_dt = self.filter_end_dt.dateTime().toPython()
-        acts = [i.text() for i in self.filter_act_list.selectedItems()]
-        ress = [i.text() for i in self.filter_res_list.selectedItems()]
-        min_d = self.filter_min_dur.value() if self.filter_min_dur.value() > 0 else None
-        max_d = self.filter_max_dur.value() if self.filter_max_dur.value() < 10000.0 else None
-        c_act = self.filter_contains_combo.currentText()
-        e_act = self.filter_endswith_combo.currentText()
-        f_from = self.filter_follows_from.currentText()
-        f_to = self.filter_follows_to.currentText()
-
-        filtered = apply_filters(
-            raw_df,
-            start_date=start_dt,
-            end_date=end_dt,
-            selected_activities=acts or None,
-            selected_resources=ress or None,
-            min_duration_days=min_d,
-            max_duration_days=max_d,
-            contains_activity=None if c_act == "(Semua)" else c_act,
-            ends_with_activity=None if e_act == "(Semua)" else e_act,
-            follows_from=None if f_from == "(Semua)" else f_from,
-            follows_to=None if f_to == "(Semua)" else f_to,
-        )
-        if filtered.empty:
-            QMessageBox.warning(self, "Filter Kosong", "Tidak ada event yang memenuhi kriteria filter.")
-            return
-
         self.filtered_dataframe = filtered
         self._case_groups = None
-        overview = generate_overview(filtered)
-        self.display_overview(overview)
+        active = self.get_active_dataframe()
+        self.display_overview(generate_overview(active), switch_page=False)
         self.load_case_explorer()
-        self.filter_status_lbl.setText(
-            f"Filter aktif: {filtered[CASE_COLUMN].nunique():,} cases, {len(filtered):,} events."
-        )
+        raw = self.active_data["import"]["dataframe"]
+        suffix = f" (Filtered, {len(steps)} filter)" if filtered is not None else ""
         self.status_counts_lbl.setText(
-            f"Cases: {filtered[CASE_COLUMN].nunique():,} | Events: {len(filtered):,} (Filtered)"
+            f"Cases: {active[CASE_COLUMN].nunique():,} / {raw[CASE_COLUMN].nunique():,} | "
+            f"Events: {len(active):,}{suffix}"
         )
-
-    def reset_active_filters(self):
-        if self.active_data is None:
-            return
-        self.filtered_dataframe = None
-        self._case_groups = None
-        raw_df = self.active_data["import"]["dataframe"]
-        self.populate_filter_bounds(raw_df)
-        self.filter_min_dur.setValue(0.0)
-        self.filter_max_dur.setValue(10000.0)
-        overview = generate_overview(raw_df)
-        self.display_overview(overview)
-        self.load_case_explorer()
-        self.filter_status_lbl.setText("Status: Filter direset ke seluruh dataset.")
+        if hasattr(self, "on_active_log_changed"):
+            self.on_active_log_changed()
 
     # ------------------------------------------------------------------
     # 3. PROCESS ANALYSIS (Rework & Resource Repetition)
@@ -1318,9 +1170,19 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(20, 18, 20, 18)
         layout.setSpacing(12)
 
-        self.choose_button = QPushButton("Choose XES File")
+        import_row = QHBoxLayout()
+        self.choose_button = QPushButton("Impor XES (.xes / .xes.gz)")
         self.choose_button.clicked.connect(self.choose_xes_file)
-        layout.addWidget(self.choose_button)
+        import_row.addWidget(self.choose_button)
+        self.choose_csv_button = QPushButton("Impor CSV (pemetaan kolom)")
+        self.choose_csv_button.clicked.connect(self.choose_csv_file)
+        import_row.addWidget(self.choose_csv_button)
+        import_row.addStretch()
+        layout.addLayout(import_row)
+
+        self.source_label = QLabel("Sumber: -")
+        self.source_label.setWordWrap(True)
+        layout.addWidget(self.source_label)
 
         self.file_label = QLabel("No dataset selected")
         self.status_label = QLabel("Status: Waiting for dataset")
@@ -1373,18 +1235,39 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     def choose_xes_file(self):
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "Select XES Dataset", str(Path.cwd()), "XES Files (*.xes)"
+            self, "Pilih Event Log XES", str(Path.cwd()), "XES Files (*.xes *.xes.gz)"
         )
         if not file_path:
             return
+        self.start_import(file_path)
 
+    def choose_csv_file(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Pilih Event Log CSV", str(Path.cwd()), "CSV Files (*.csv)"
+        )
+        if not file_path:
+            return
+        dialog = CsvMappingDialog(file_path, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        mapping, sep = dialog.mapping(), dialog.separator
+        fmt, dayfirst = dialog.timestamp_format(), dialog.dayfirst()
+        self.start_import(
+            file_path,
+            loader=lambda: import_csv(
+                file_path, mapping, separator=sep, timestamp_format=fmt, dayfirst=dayfirst
+            ),
+        )
+
+    def start_import(self, file_path, loader=None):
         self.choose_button.setEnabled(False)
+        self.choose_csv_button.setEnabled(False)
         self.progress.setVisible(True)
         self.progress.setRange(0, 0)
         self.status_label.setText("Status: Reading and validating dataset...")
         self.top_status_badge.setText("Status: Memuat...")
 
-        self.worker = ImportWorker(file_path)
+        self.worker = ImportWorker(file_path, loader)
         self.worker.imported.connect(self.import_succeeded)
         self.worker.overview_ready.connect(self.display_overview)
         self.worker.import_failed.connect(self.import_failed)
@@ -1400,6 +1283,12 @@ class MainWindow(QMainWindow):
         self._case_groups = None
 
         self.file_label.setText(f"Active Dataset: {imported['file_name']}")
+        mapping = imported.get("column_mapping")
+        if mapping:
+            pairs = ", ".join(f"{role} ← '{col}'" for role, col in mapping.items() if col)
+            self.source_label.setText(f"Sumber: CSV, pemetaan kolom: {pairs}")
+        else:
+            self.source_label.setText("Sumber: XES (atribut standar case:concept:name, concept:name, time:timestamp)")
         self.top_dataset_badge.setText(f"Dataset: {imported['file_name']}")
         self.status_dataset_lbl.setText(f"Dataset: {imported['file_name']}")
         self.status_counts_lbl.setText(
@@ -1425,9 +1314,8 @@ class MainWindow(QMainWindow):
         self.run_alpha_button.setEnabled(True)
         self.run_inductive_button.setEnabled(True)
         self.export_case_explorer_button.setEnabled(True)
-        self.render_dfg_btn.setEnabled(True)
+        self.on_active_log_changed()
         self.refresh_variants_btn.setEnabled(True)
-        self.refresh_perf_btn.setEnabled(True)
         self.export_xes_btn.setEnabled(True)
         self.export_csv_btn.setEnabled(True)
 
@@ -1438,13 +1326,14 @@ class MainWindow(QMainWindow):
 
     def import_finished(self):
         self.choose_button.setEnabled(True)
+        self.choose_csv_button.setEnabled(True)
         self.progress.setVisible(False)
         self.top_status_badge.setText("Status: Siap")
 
     def overview_failed(self, message):
         QMessageBox.warning(self, "Overview Failed", message)
 
-    def display_overview(self, overview):
+    def display_overview(self, overview, switch_page=True):
         if self.active_data is not None:
             self.active_data["overview"] = overview
 
@@ -1509,7 +1398,8 @@ class MainWindow(QMainWindow):
         self.case_data = cases
         self.case_model.set_data(cases.iloc[:, 0], cases.iloc[:, 1], cases.iloc[:, 2], cases.iloc[:, 6])
         self.status_label.setText("Status: Import and overview successful")
-        self.show_page(0)
+        if switch_page:
+            self.show_page(0)
 
     # ------------------------------------------------------------------
     # HANDLERS: CASE EXPLORER, ALPHA & INDUCTIVE
@@ -1666,43 +1556,15 @@ class MainWindow(QMainWindow):
     # TAHAP 2: PROCESS MAPS, VARIANTS, PERFORMANCE & EXPORT
     # ------------------------------------------------------------------
     def create_process_maps_page(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
+        """Process Maps: peta proses interaktif ala Disco (modules.process_map_panel)."""
+        self.process_map_panel = ProcessMapPanel()
+        return self.process_map_panel
 
-        ctrl = QHBoxLayout()
-        ctrl.addWidget(QLabel("Mode:"))
-        self.dfg_mode_combo = QComboBox()
-        self.dfg_mode_combo.addItems(["frequency", "performance"])
-        ctrl.addWidget(self.dfg_mode_combo)
-
-        self.render_dfg_btn = QPushButton("Generate Process Map")
-        self.render_dfg_btn.setEnabled(False)
-        self.render_dfg_btn.clicked.connect(self.render_process_map)
-        ctrl.addWidget(self.render_dfg_btn)
-        ctrl.addStretch()
-        layout.addLayout(ctrl)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        self.dfg_image_label = QLabel("Impor dataset lalu klik Generate Process Map.")
-        self.dfg_image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        scroll.setWidget(self.dfg_image_label)
-        layout.addWidget(scroll, 1)
-        return page
-
-    def render_process_map(self):
-        df = self.get_active_dataframe()
-        if df is None:
-            return
-        try:
-            mode = self.dfg_mode_combo.currentText()
-            img_path = generate_dfg_image(df, mode=mode)
-            pixmap = QPixmap(img_path)
-            self.dfg_image_label.setPixmap(pixmap)
-        except Exception as err:
-            QMessageBox.critical(self, "Process Map Error", str(err))
+    def on_active_log_changed(self):
+        """Log aktif berubah (impor baru / filter): perbarui halaman yang mengikuti log aktif."""
+        active = self.get_active_dataframe()
+        self.process_map_panel.set_log(active)
+        self.statistics_panel.set_log(active)
 
     def create_variants_page(self):
         page = QWidget()
@@ -1737,38 +1599,10 @@ class MainWindow(QMainWindow):
         self.fill_table(self.variants_table, rows)
 
     def create_performance_page(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
-
-        top = QHBoxLayout()
-        self.refresh_perf_btn = QPushButton("Analyze Activity Performance")
-        self.refresh_perf_btn.setEnabled(False)
-        self.refresh_perf_btn.clicked.connect(self.load_performance)
-        top.addWidget(self.refresh_perf_btn)
-        top.addStretch()
-        layout.addLayout(top)
-
-        self.perf_table = self.create_simple_table(
-            ["Activity", "Event Count", "Cases Involved"],
-            420,
-        )
-        layout.addWidget(self.perf_table, 1)
-        return page
-
-    def load_performance(self):
-        df = self.get_active_dataframe()
-        if df is None:
-            return
-        stats = (
-            df.groupby("concept:name", sort=False)
-            .agg(events=("concept:name", "size"), cases=("case:concept:name", "nunique"))
-            .sort_values("events", ascending=False)
-            .reset_index()
-        )
-        rows = [[str(r["concept:name"]), f"{r['events']:,}", f"{r['cases']:,}"] for _, r in stats.iterrows()]
-        self.fill_table(self.perf_table, rows)
+        """Statistics: statistik ala Disco (modules.statistics_panel)."""
+        self.statistics_panel = StatisticsPanel()
+        self.statistics_panel.case_requested.connect(self.open_case_detail)
+        return self.statistics_panel
 
     def create_reports_page(self):
         page = QWidget()

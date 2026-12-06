@@ -57,9 +57,16 @@ BPIC17-Analyzer/
 ├── modules/
 │   ├── __init__.py
 │   ├── importer.py
+│   ├── csv_import.py
+│   ├── csv_mapping_dialog.py
 │   ├── overview.py
 │   ├── filtering.py
+│   ├── filter_stack.py
+│   ├── filter_panel.py
 │   ├── process_map.py
+│   ├── process_map_panel.py
+│   ├── statistics.py
+│   ├── statistics_panel.py
 │   ├── variants.py
 │   ├── exporter.py
 │   ├── exercise_11_7_ab.py
@@ -73,8 +80,11 @@ BPIC17-Analyzer/
 │   └── petri_net_viewer.py
 └── tests/
     ├── test_importer.py
+    ├── test_csv_import.py
     ├── test_overview.py
     ├── test_filtering.py
+    ├── test_filter_stack.py
+    ├── test_statistics.py
     ├── test_process_map.py
     ├── test_variants.py
     ├── test_exporter.py
@@ -96,14 +106,27 @@ Keterangan:
 
 ## Fitur Utama
 
+Aplikasi bersifat *general-purpose*: semua fitur bekerja pada event log apa pun yang dimuat lewat GUI (tidak ada nama dataset, nama aktivitas, atau nilai hasil yang ditanam di kode).
+
 1. **Dashboard**: Ringkasan metrik (*Total Cases*, *Total Events*, *Average Cycle Time*, *Date Range*), grafik *Top 15 Activities*, *Events Over Time*, *Case Duration Distribution*, dan tabel durasi *case*.
-2. **Event Logs**: Impor dan validasi dataset `.xes` beserta daftar atribut yang tersedia.
+2. **Event Logs** (ala Disco):
+   - Impor `.xes` maupun `.xes.gz` langsung (tanpa ekstrak).
+   - Impor **CSV dengan pemetaan kolom**: pratinjau data, pilih kolom untuk *Case ID*, *Activity*, *Timestamp* (wajib) serta *Resource* dan *Lifecycle* (opsional); pemisah kolom dan format timestamp dapat diatur. Kolom lain tetap menjadi atribut event. Data diformat dengan `pm4py.format_dataframe`.
 3. **Process Discovery & Model Evaluation**: *Alpha Miner* dan *Inductive Miner* lengkap dengan visualisasi *Petri net*, pemeriksaan *soundness*, serta 4 dimensi kualitas model (*Fitness*, *Precision*, *Generalization*, *Simplicity*).
-4. **Process Maps**: Visualisasi *Directly-Follows Graph* (DFG) dalam mode *frequency* dan *performance*.
+4. **Process Maps** (ala Disco): peta proses interaktif dengan **slider % aktivitas dan % path** (penyederhanaan memakai `filter_dfg_on_activities_percentage` dan `filter_dfg_on_paths_percentage` PM4Py), metrik **frekuensi absolut / frekuensi case** dan **performa mean / median / total / max**, zoom, fit, ekspor PNG/SVG.
 5. **Process Analysis**: Analisis pengulangan aktivitas (*rework*) berdasarkan *lifecycle* `complete` dan pengulangan oleh *resource* yang sama.
-6. **Performance Analysis & Variants**: Statistik frekuensi aktivitas per *case* serta daftar varian jalur proses beserta persentase dan rata-rata durasi.
-7. **Filters**: *Dynamic filtering* berdasarkan rentang tanggal (UTC), durasi *case*, aktivitas, *resource*, *Contains Activity*, *Ends With Activity*, dan *Eventually Follows* ($A \rightarrow B$).
-8. **Case Explorer & Export**: Pencarian dan inspeksi *trace* per *Case ID*, serta ekspor *event log* aktif ke format `.xes` atau `.csv`.
+6. **Statistics** (ala Disco): kartu ringkasan (cases, events, aktivitas, varian, durasi rata-rata/median/min–max, event per case), grafik *events over time*, *active cases over time*, distribusi durasi case dan event per case (periode harian/mingguan/bulanan), serta tabel **Activities**, **Resources**, **Cases** (dengan varian dan urutan aktivitas), dan **Attributes** untuk atribut apa pun.
+7. **Variants**: daftar varian jalur proses beserta persentase dan rata-rata durasi.
+8. **Filters** (ala Disco): **tumpukan filter** yang diterapkan berurutan, setiap langkah menampilkan sisa case (%) dan event:
+   - *Timeframe*: contained, intersecting, started, completed, atau trim.
+   - *Performance*: durasi case atau jumlah event per case.
+   - *Endpoints*: aktivitas awal/akhir, buang case atau potong (*trim*).
+   - *Attribute*: atribut apa pun (aktivitas, resource, kolom lain) dengan mode simpan/buang event atau case wajib/terlarang memuat nilai.
+   - *Variation*: N varian teratas, varian dengan minimal K case, atau varian terpilih.
+   - *Follower*: A *directly*/*eventually* diikuti B, simpan atau buang (*never follows*).
+
+   Hasil filter berlaku untuk Dashboard, Process Maps, Statistics, Case Explorer, Discovery, dan Export.
+9. **Case Explorer & Export**: Pencarian dan inspeksi *trace* per *Case ID*, serta ekspor *event log* aktif ke format `.xes` atau `.csv`.
 
 ## Instalasi
 
