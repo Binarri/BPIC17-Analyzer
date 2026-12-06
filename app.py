@@ -66,7 +66,10 @@ from modules.exercise_11_15_18 import (
     list_activities,
 )
 from modules.alpha_miner import discover_alpha
-from modules.inductive_miner import discover_inductive
+from modules.inductive_miner import discover_inductive, NOISE_THRESHOLD as INDUCTIVE_BASELINE_NOISE
+from modules.heuristics_miner import DEFAULT_PARAMETERS as HEURISTICS_DEFAULTS
+from modules.heuristics_miner import describe_parameters, discover_heuristics
+from modules.workspace_panel import WorkspacePanel
 from modules.soundness import check_soundness
 from modules.petri_net_viewer import PetriNetViewer
 from modules.soundness_report import soundness_report_html
@@ -269,16 +272,17 @@ class InductiveSoundnessWorker(QThread):
     failed = Signal(str)
     progress = Signal(str)
 
-    def __init__(self, dataframe):
+    def __init__(self, dataframe, noise_threshold=INDUCTIVE_BASELINE_NOISE):
         super().__init__()
         self.dataframe = dataframe.copy(deep=False)
+        self.noise_threshold = noise_threshold
 
     def run(self):
         from time import perf_counter
         try:
             self.progress.emit("Tahap 1/2: Menjalankan Inductive Miner...")
             discovery_started = perf_counter()
-            discovery = discover_inductive(self.dataframe)
+            discovery = discover_inductive(self.dataframe, noise_threshold=self.noise_threshold)
             discovery_elapsed = perf_counter() - discovery_started
 
             self.progress.emit(
@@ -307,6 +311,29 @@ class InductiveSoundnessWorker(QThread):
                 "soundness_time": soundness_elapsed,
                 "total_time": total_elapsed,
             }
+            self.succeeded.emit(discovery)
+        except Exception as error:
+            self.failed.emit(f"{type(error).__name__}: {error}")
+
+
+class HeuristicsSoundnessWorker(QThread):
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, dataframe, parameters):
+        super().__init__()
+        self.dataframe = dataframe
+        self.parameters = parameters
+
+    def run(self):
+        try:
+            discovery = discover_heuristics(self.dataframe, **self.parameters)
+            discovery["soundness"] = check_soundness(
+                discovery["net"],
+                discovery["initial_marking"],
+                discovery["final_marking"],
+                timeout_seconds=60,
+            )
             self.succeeded.emit(discovery)
         except Exception as error:
             self.failed.emit(f"{type(error).__name__}: {error}")
@@ -363,14 +390,14 @@ class MainWindow(QMainWindow):
     SIDEBAR_ITEMS = [
         ("Dashboard", "Ringkasan metrik dan statistik event log"),
         ("Event Logs", "Impor dan manajemen dataset XES"),
-        ("Process Discovery", "Alpha Miner & Inductive Miner"),
+        ("Process Discovery", "Alpha Miner, Inductive Miner, & Heuristics Miner"),
         ("Process Maps", "Visualisasi Directly-Follows Graph (DFG)"),
         ("Process Analysis", "Analisis pengulangan aktivitas & resource"),
         ("Statistics", "Statistik ala Disco: overview, aktivitas, resource, case, dan atribut"),
         ("Variants", "Daftar varian jalur proses"),
         ("Filters", "Tumpukan filter ala Disco: timeframe, performance, endpoints, attribute, variation, follower"),
         ("Case Explorer", "Pencarian dan inspeksi trace per Case ID"),
-        ("Model Evaluation", "Soundness & 4 dimensi kualitas model"),
+        ("Workspace (ProM)", "Resource & action ala ProM: discovery, impor/ekspor PNML, soundness, conformance checking"),
         ("Reports & Export", "Ekspor event log dan hasil analisis"),
         ("Settings / About", "Informasi sistem dan versi library"),
     ]
@@ -394,6 +421,10 @@ class MainWindow(QMainWindow):
         self.case_data = None
         self.result_alpha = None
         self.result_inductive = None
+        self.result_heuristics = None
+        self.worker_heuristics = None
+        self.worker_heuristics_quality = None
+        self.thread_heuristics_quality = None
         self.result_rework = None
         self._case_groups = None
         self.sidebar_buttons = []
@@ -485,10 +516,7 @@ class MainWindow(QMainWindow):
         self.variants_page = self.create_variants_page()
         self.filters_page = self.create_filters_page()
         self.case_explorer_page = self.create_case_explorer_page()
-        self.model_eval_page = self.create_placeholder_page(
-            "Model Evaluation",
-            "Ringkasan evaluasi model terpadu tersedia di tab Process Discovery (Alpha & Inductive Miner).",
-        )
+        self.model_eval_page = self.create_workspace_page()
         self.reports_page = self.create_reports_page()
         self.settings_page = self.create_settings_page()
 
@@ -1009,6 +1037,7 @@ class MainWindow(QMainWindow):
         tabs = QTabWidget()
         tabs.addTab(self.wrap_in_scroll(self.create_alpha_page()), "Alpha Miner")
         tabs.addTab(self.wrap_in_scroll(self.create_inductive_page()), "Inductive Miner")
+        tabs.addTab(self.wrap_in_scroll(self.create_heuristics_page()), "Heuristics Miner")
         return tabs
 
     def create_alpha_page(self):
@@ -1082,6 +1111,21 @@ class MainWindow(QMainWindow):
         self.run_inductive_button.setEnabled(False)
         self.run_inductive_button.clicked.connect(self.run_inductive_miner)
         action_layout.addWidget(self.run_inductive_button)
+        action_layout.addSpacing(16)
+        action_layout.addWidget(QLabel("Noise threshold:"))
+        self.inductive_noise_spin = QDoubleSpinBox()
+        self.inductive_noise_spin.setRange(0.0, 1.0)
+        self.inductive_noise_spin.setSingleStep(0.05)
+        self.inductive_noise_spin.setDecimals(2)
+        self.inductive_noise_spin.setValue(INDUCTIVE_BASELINE_NOISE)
+        self.inductive_noise_spin.setToolTip(
+            "0.00 = Inductive Miner standar (baseline). Nilai > 0 menjalankan "
+            "Inductive Miner - infrequent yang membuang perilaku jarang."
+        )
+        action_layout.addWidget(self.inductive_noise_spin)
+        reset_noise = QPushButton("Baseline (0.0)")
+        reset_noise.clicked.connect(lambda: self.inductive_noise_spin.setValue(INDUCTIVE_BASELINE_NOISE))
+        action_layout.addWidget(reset_noise)
         action_layout.addStretch()
         page_layout.addLayout(action_layout)
 
@@ -1280,6 +1324,7 @@ class MainWindow(QMainWindow):
         self.filtered_dataframe = None
         self.result_alpha = None
         self.result_inductive = None
+        self.result_heuristics = None
         self._case_groups = None
 
         self.file_label.setText(f"Active Dataset: {imported['file_name']}")
@@ -1313,7 +1358,12 @@ class MainWindow(QMainWindow):
 
         self.run_alpha_button.setEnabled(True)
         self.run_inductive_button.setEnabled(True)
+        self.run_heuristics_button.setEnabled(True)
         self.export_case_explorer_button.setEnabled(True)
+        self.workspace_panel.add_log(
+            imported["dataframe"], imported["file_name"],
+            source=imported.get("source_format", "XES"),
+        )
         self.on_active_log_changed()
         self.refresh_variants_btn.setEnabled(True)
         self.export_xes_btn.setEnabled(True)
@@ -1479,6 +1529,7 @@ class MainWindow(QMainWindow):
         self.alpha_diagnostics.setHtml(soundness_report_html(result["net"], result["soundness"], result["algorithm"]))
         self.alpha_quality_button.setEnabled(True)
         self.alpha_viewer.show_model(result)
+        self.workspace_panel.add_model(result, "Alpha Miner", f"Log: {self.active_log_name()}")
 
     def calculate_alpha_quality(self):
         df = self.get_active_dataframe()
@@ -1509,7 +1560,7 @@ class MainWindow(QMainWindow):
         if df is None:
             return
         self.run_inductive_button.setEnabled(False)
-        self.worker_inductive = InductiveSoundnessWorker(df)
+        self.worker_inductive = InductiveSoundnessWorker(df, self.inductive_noise_spin.value())
         self.worker_inductive.succeeded.connect(self.on_inductive_succeeded)
         self.worker_inductive.failed.connect(lambda m: QMessageBox.critical(self, "Gagal", m))
         self.worker_inductive.finished.connect(lambda: self.run_inductive_button.setEnabled(True))
@@ -1527,6 +1578,10 @@ class MainWindow(QMainWindow):
         self.inductive_diagnostics.setHtml(soundness_report_html(result["net"], result["soundness"], result["algorithm"]))
         self.inductive_quality_button.setEnabled(True)
         self.inductive_viewer.show_model(result)
+        self.workspace_panel.add_model(
+            result, f"Inductive Miner (noise {result['parameters']['noise_threshold']:g})",
+            f"Log: {self.active_log_name()}",
+        )
 
     def calculate_inductive_quality(self):
         df = self.get_active_dataframe()
@@ -1551,6 +1606,172 @@ class MainWindow(QMainWindow):
             val = result[k]["value"]
             lbl.setText(f"{val:.6f}" if val is not None else "N/A")
         self.inductive_quality_button.setEnabled(True)
+
+    # ------------------------------------------------------------------
+    # HEURISTICS MINER
+    # ------------------------------------------------------------------
+    def create_heuristics_page(self):
+        page = QWidget()
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(18, 16, 18, 16)
+        page_layout.setSpacing(12)
+
+        action_layout = QHBoxLayout()
+        self.run_heuristics_button = QPushButton("Jalankan Heuristics Miner")
+        self.run_heuristics_button.setEnabled(False)
+        self.run_heuristics_button.clicked.connect(self.run_heuristics_miner)
+        action_layout.addWidget(self.run_heuristics_button)
+        self.heuristics_spins = {}
+        for key, label in (
+            ("dependency_threshold", "Dependency:"),
+            ("and_threshold", "AND:"),
+            ("loop_two_threshold", "Loop-2:"),
+        ):
+            action_layout.addSpacing(12)
+            action_layout.addWidget(QLabel(label))
+            spin = QDoubleSpinBox()
+            spin.setRange(0.0, 1.0)
+            spin.setSingleStep(0.05)
+            spin.setDecimals(2)
+            spin.setValue(HEURISTICS_DEFAULTS[key])
+            self.heuristics_spins[key] = spin
+            action_layout.addWidget(spin)
+        action_layout.addStretch()
+        page_layout.addLayout(action_layout)
+
+        self.heuristics_status_label = QLabel(
+            "Heuristics Miner memakai dependency measure; relasi di bawah ambang dianggap noise."
+        )
+        page_layout.addWidget(self.heuristics_status_label)
+
+        result_layout = QGridLayout()
+        for row, (lbl, attr) in enumerate([
+            ("Algorithm:", "heuristics_algorithm_value"),
+            ("Total Cases:", "heuristics_cases_value"),
+            ("Total Events:", "heuristics_events_value"),
+            ("Parameters:", "heuristics_parameters_value"),
+            ("PM4Py Version:", "heuristics_pm4py_value"),
+            ("Discovery Time:", "heuristics_time_value"),
+            ("Soundness:", "heuristics_soundness_value"),
+        ]):
+            result_layout.addWidget(QLabel(lbl), row, 0)
+            val = QLabel("-")
+            setattr(self, attr, val)
+            result_layout.addWidget(val, row, 1)
+        page_layout.addLayout(result_layout)
+
+        quality_layout = QGridLayout()
+        self.heuristics_quality_labels = {}
+        for row, key in enumerate(("fitness", "precision", "generalization", "simplicity")):
+            quality_layout.addWidget(QLabel(key.capitalize() + ":"), row, 0)
+            val = QLabel("-")
+            self.heuristics_quality_labels[key] = val
+            quality_layout.addWidget(val, row, 1)
+        page_layout.addLayout(quality_layout)
+
+        self.heuristics_quality_button = QPushButton("Hitung Empat Dimensi Kualitas")
+        self.heuristics_quality_button.setEnabled(False)
+        self.heuristics_quality_button.clicked.connect(self.calculate_heuristics_quality)
+        page_layout.addWidget(self.heuristics_quality_button)
+
+        self.heuristics_diagnostics = QTextEdit()
+        self.heuristics_diagnostics.setReadOnly(True)
+        self.heuristics_diagnostics.setMinimumHeight(240)
+        page_layout.addWidget(self.heuristics_diagnostics)
+
+        self.heuristics_viewer = PetriNetViewer("Visualisasi Petri Net — Heuristics Miner")
+        page_layout.addWidget(self.heuristics_viewer, 1)
+        return page
+
+    def run_heuristics_miner(self):
+        df = self.get_active_dataframe()
+        if df is None:
+            return
+        params = {key: spin.value() for key, spin in self.heuristics_spins.items()}
+        self.run_heuristics_button.setEnabled(False)
+        self.heuristics_status_label.setText("Menjalankan Heuristics Miner dan memeriksa soundness...")
+        self.worker_heuristics = HeuristicsSoundnessWorker(df, params)
+        self.worker_heuristics.succeeded.connect(self.on_heuristics_succeeded)
+        self.worker_heuristics.failed.connect(self.on_heuristics_failed)
+        self.worker_heuristics.finished.connect(lambda: self.run_heuristics_button.setEnabled(True))
+        self.worker_heuristics.start()
+
+    def on_heuristics_failed(self, message):
+        self.heuristics_status_label.setText("Heuristics Miner gagal.")
+        QMessageBox.critical(self, "Gagal", message)
+
+    def on_heuristics_succeeded(self, result):
+        self.result_heuristics = result
+        self.heuristics_algorithm_value.setText(result["algorithm"])
+        self.heuristics_cases_value.setText(f"{result['total_cases']:,}")
+        self.heuristics_events_value.setText(f"{result['total_events']:,}")
+        self.heuristics_parameters_value.setText(describe_parameters(result["parameters"]))
+        self.heuristics_pm4py_value.setText(result["pm4py_version"])
+        self.heuristics_time_value.setText(f"{result['discovery_time']:.4f} detik")
+        self.heuristics_soundness_value.setText(result["soundness"]["status"])
+        self.heuristics_status_label.setText("Heuristics Miner selesai.")
+        self.heuristics_diagnostics.setHtml(
+            soundness_report_html(result["net"], result["soundness"], result["algorithm"])
+        )
+        for label in self.heuristics_quality_labels.values():
+            label.setText("-")
+        self.heuristics_quality_button.setEnabled(True)
+        self.heuristics_viewer.show_model(result)
+        self.workspace_panel.add_model(
+            result, "Heuristics Miner",
+            f"{describe_parameters(result['parameters'])}; log: {self.active_log_name()}",
+        )
+
+    def calculate_heuristics_quality(self):
+        df = self.get_active_dataframe()
+        if df is None or self.result_heuristics is None:
+            return
+        self.heuristics_quality_button.setEnabled(False)
+        self.thread_heuristics_quality = QThread(self)
+        self.worker_heuristics_quality = ModelQualityWorker(df, self.result_heuristics)
+        self.worker_heuristics_quality.moveToThread(self.thread_heuristics_quality)
+        self.thread_heuristics_quality.started.connect(self.worker_heuristics_quality.run)
+        self.worker_heuristics_quality.succeeded.connect(self.on_heuristics_quality_succeeded)
+        self.worker_heuristics_quality.failed.connect(
+            lambda m: (QMessageBox.critical(self, "Gagal", m),
+                       self.heuristics_quality_button.setEnabled(True))
+        )
+        self.worker_heuristics_quality.finished.connect(self.thread_heuristics_quality.quit)
+        self.thread_heuristics_quality.start()
+
+    def on_heuristics_quality_succeeded(self, result):
+        for key, label in self.heuristics_quality_labels.items():
+            value = result[key]["value"]
+            label.setText(f"{value:.6f}" if value is not None else "N/A")
+        self.heuristics_quality_button.setEnabled(True)
+
+    # ------------------------------------------------------------------
+    # WORKSPACE (ProM)
+    # ------------------------------------------------------------------
+    def create_workspace_page(self):
+        self.workspace_panel = WorkspacePanel()
+        self.workspace_panel.set_active_log_provider(
+            lambda: (self.get_active_dataframe(), self.active_log_name())
+        )
+        self.workspace_panel.case_requested.connect(self.open_case_in_log)
+        return self.workspace_panel
+
+    def active_log_name(self):
+        if self.active_data is None:
+            return "-"
+        name = self.active_data["import"]["file_name"]
+        if self.filtered_dataframe is not None:
+            cases = self.filtered_dataframe[CASE_COLUMN].nunique()
+            name += f" (terfilter, {cases:,} case)"
+        return name
+
+    def open_case_in_log(self, dataframe, case_id):
+        events = dataframe[dataframe[CASE_COLUMN].astype(str) == str(case_id)]
+        if events.empty:
+            QMessageBox.warning(self, "Case Tidak Ditemukan", f"Case {case_id} tidak ada.")
+            return
+        events = events.sort_values(TIMESTAMP_COLUMN, kind="stable")
+        CaseDetailDialog(self, case_id, events).exec()
 
     # ------------------------------------------------------------------
     # TAHAP 2: PROCESS MAPS, VARIANTS, PERFORMANCE & EXPORT

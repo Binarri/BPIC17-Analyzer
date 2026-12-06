@@ -73,6 +73,11 @@ BPIC17-Analyzer/
 │   ├── exercise_11_15_18.py
 │   ├── alpha_miner.py
 │   ├── inductive_miner.py
+│   ├── heuristics_miner.py
+│   ├── conformance.py
+│   ├── pnml_io.py
+│   ├── workspace.py
+│   ├── workspace_panel.py
 │   ├── soundness.py
 │   ├── soundness_report.py
 │   ├── model_quality.py
@@ -95,6 +100,7 @@ BPIC17-Analyzer/
     ├── test_soundness.py
     ├── test_soundness_report.py
     ├── test_model_quality.py
+    ├── test_prom_features.py
     └── test_petri_net_viz.py
 ```
 
@@ -112,7 +118,9 @@ Aplikasi bersifat *general-purpose*: semua fitur bekerja pada event log apa pun 
 2. **Event Logs** (ala Disco):
    - Impor `.xes` maupun `.xes.gz` langsung (tanpa ekstrak).
    - Impor **CSV dengan pemetaan kolom**: pratinjau data, pilih kolom untuk *Case ID*, *Activity*, *Timestamp* (wajib) serta *Resource* dan *Lifecycle* (opsional); pemisah kolom dan format timestamp dapat diatur. Kolom lain tetap menjadi atribut event. Data diformat dengan `pm4py.format_dataframe`.
-3. **Process Discovery & Model Evaluation**: *Alpha Miner* dan *Inductive Miner* lengkap dengan visualisasi *Petri net*, pemeriksaan *soundness*, serta 4 dimensi kualitas model (*Fitness*, *Precision*, *Generalization*, *Simplicity*).
+3. **Process Discovery** (ala ProM): *Alpha Miner*, *Inductive Miner*, dan *Heuristics Miner*, lengkap dengan visualisasi *Petri net*, pemeriksaan *soundness*, serta 4 dimensi kualitas model (*Fitness*, *Precision*, *Generalization*, *Simplicity*).
+   - *Inductive Miner*: parameter **noise threshold** (0.0 = baseline IM standar; > 0 = *Inductive Miner - infrequent*).
+   - *Heuristics Miner*: parameter *dependency*, *AND*, dan *loop-2 threshold* (default PM4Py/ProM 0.5 / 0.65 / 0.5).
 4. **Process Maps** (ala Disco): peta proses interaktif dengan **slider % aktivitas dan % path** (penyederhanaan memakai `filter_dfg_on_activities_percentage` dan `filter_dfg_on_paths_percentage` PM4Py), metrik **frekuensi absolut / frekuensi case** dan **performa mean / median / total / max**, zoom, fit, ekspor PNG/SVG.
 5. **Process Analysis**: Analisis pengulangan aktivitas (*rework*) berdasarkan *lifecycle* `complete` dan pengulangan oleh *resource* yang sama.
 6. **Statistics** (ala Disco): kartu ringkasan (cases, events, aktivitas, varian, durasi rata-rata/median/min–max, event per case), grafik *events over time*, *active cases over time*, distribusi durasi case dan event per case (periode harian/mingguan/bulanan), serta tabel **Activities**, **Resources**, **Cases** (dengan varian dan urutan aktivitas), dan **Attributes** untuk atribut apa pun.
@@ -126,7 +134,12 @@ Aplikasi bersifat *general-purpose*: semua fitur bekerja pada event log apa pun 
    - *Follower*: A *directly*/*eventually* diikuti B, simpan atau buang (*never follows*).
 
    Hasil filter berlaku untuk Dashboard, Process Maps, Statistics, Case Explorer, Discovery, dan Export.
-9. **Case Explorer & Export**: Pencarian dan inspeksi *trace* per *Case ID*, serta ekspor *event log* aktif ke format `.xes` atau `.csv`.
+9. **Workspace (ProM)**: konsep *resource* dan *action* seperti ProM.
+   - *Workspace* berisi event log (otomatis saat impor, atau log aktif hasil filter), Petri net (hasil discovery atau **impor PNML**), dan hasil analisis.
+   - *Actions*: Alpha / Inductive / Heuristics Miner, *Analyze with Woflan* (soundness), *Replay log: token-based*, *Replay log: alignments*, dan *Evaluate model quality*. Action yang inputnya belum tersedia dinonaktifkan; hasil action masuk kembali ke workspace.
+   - **Conformance checking**: *token-based replay* (log fitness, case fit, missing/remaining token, transisi bermasalah) dan *alignments* (log move, model move, deviasi per case/varian/aktivitas, batas waktu per varian, tombol hentikan). Replay dilakukan per varian lalu dipetakan ke case; hasilnya sama dengan `pm4py.fitness_token_based_replay` dan `pm4py.fitness_alignments`. Double-click case untuk melihat trace; tabel dapat diekspor ke CSV.
+   - **Impor/ekspor PNML** sehingga model dapat dibuka di ProM atau model dari ProM dapat dievaluasi di aplikasi (marking yang tidak tersimpan ditebak dari place source/sink).
+10. **Case Explorer & Export**: Pencarian dan inspeksi *trace* per *Case ID*, serta ekspor *event log* aktif ke format `.xes` atau `.csv`.
 
 ## Instalasi
 

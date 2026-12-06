@@ -3,7 +3,8 @@
 Inductive Miner module untuk BPIC17 Analyzer.
 
 Discovery menggunakan PM4Py Inductive Miner.
-Noise threshold dipertahankan pada 0.0.
+Noise threshold default (baseline) dipertahankan pada 0.0; nilai lain dapat
+diberikan lewat parameter noise_threshold (Inductive Miner - infrequent).
 
 Soundness diperiksa dengan pm4py.check_soundness (WOFLAN) melalui
 modules.soundness; jika melewati batas waktu, status ditampilkan N/A.
@@ -22,10 +23,18 @@ NOISE_THRESHOLD = 0.0
 SOUNDNESS_TIMEOUT_SECONDS = 60
 
 
-def discover_inductive(dataframe):
+def discover_inductive(dataframe, noise_threshold=NOISE_THRESHOLD):
     """
     Menjalankan Inductive Miner pada event log aktif.
+
+    noise_threshold = 0.0 adalah Inductive Miner standar (baseline);
+    nilai > 0 menjalankan varian infrequent (IMf) yang membuang perilaku
+    jarang sebelum membangun process tree.
     """
+
+    noise_threshold = float(noise_threshold)
+    if not 0.0 <= noise_threshold <= 1.0:
+        raise ValueError("noise_threshold harus di antara 0 dan 1.")
 
     if dataframe is None or dataframe.empty:
         raise ValueError("Event log kosong atau belum tersedia.")
@@ -58,8 +67,8 @@ def discover_inductive(dataframe):
 
     net, initial_marking, final_marking = (
         pm4py.discover_petri_net_inductive(
-            dataframe,
-            noise_threshold=NOISE_THRESHOLD,
+            dataframe.copy(deep=False),
+            noise_threshold=noise_threshold,
         )
     )
 
@@ -76,14 +85,17 @@ def discover_inductive(dataframe):
         )
 
     return {
-        "algorithm": "Inductive Miner",
+        "algorithm": (
+            "Inductive Miner" if noise_threshold == 0.0
+            else "Inductive Miner - infrequent"
+        ),
         "net": net,
         "initial_marking": initial_marking,
         "final_marking": final_marking,
         "total_cases": total_cases,
         "total_events": total_events,
         "parameters": {
-            "noise_threshold": NOISE_THRESHOLD
+            "noise_threshold": noise_threshold
         },
         "pm4py_version": importlib.metadata.version("pm4py"),
         "discovery_time": discovery_time,
