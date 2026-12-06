@@ -480,10 +480,7 @@ class MainWindow(QMainWindow):
         self.variants_page = self.create_variants_page()
         self.filters_page = self.create_filters_page()
         self.case_explorer_page = self.create_case_explorer_page()
-        self.model_eval_page = self.create_placeholder_page(
-            "Model Evaluation",
-            "Ringkasan evaluasi model terpadu tersedia di tab Process Discovery (Alpha & Inductive Miner).",
-        )
+        self.model_eval_page = self.create_model_eval_page()
         self.reports_page = self.create_reports_page()
         self.settings_page = self.create_settings_page()
 
@@ -707,19 +704,6 @@ class MainWindow(QMainWindow):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(page)
         return scroll
-
-    def create_placeholder_page(self, title, message):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(24, 24, 24, 24)
-        panel = self.create_panel(title)
-        lbl = QLabel(message)
-        lbl.setWordWrap(True)
-        lbl.setStyleSheet("color: #475569; padding: 12px 0;")
-        panel.layout().addWidget(lbl)
-        layout.addWidget(panel)
-        layout.addStretch()
-        return page
 
     def create_case_table(self, parent_layout, min_height, max_height=None):
         search = QLineEdit()
@@ -1430,6 +1414,7 @@ class MainWindow(QMainWindow):
         self.refresh_perf_btn.setEnabled(True)
         self.export_xes_btn.setEnabled(True)
         self.export_csv_btn.setEnabled(True)
+        self.refresh_model_evaluation()
 
     def import_failed(self, message):
         self.status_label.setText("Status: Import failed")
@@ -1589,6 +1574,7 @@ class MainWindow(QMainWindow):
         self.alpha_diagnostics.setHtml(soundness_report_html(result["net"], result["soundness"], result["algorithm"]))
         self.alpha_quality_button.setEnabled(True)
         self.alpha_viewer.show_model(result)
+        self.refresh_model_evaluation()
 
     def calculate_alpha_quality(self):
         df = self.get_active_dataframe()
@@ -1613,6 +1599,7 @@ class MainWindow(QMainWindow):
             val = result[k]["value"]
             lbl.setText(f"{val:.6f}" if val is not None else "N/A")
         self.alpha_quality_button.setEnabled(True)
+        self.refresh_model_evaluation()
 
     def run_inductive_miner(self):
         df = self.get_active_dataframe()
@@ -1633,10 +1620,20 @@ class MainWindow(QMainWindow):
         self.inductive_parameters_value.setText(f"noise_threshold = {result['parameters']['noise_threshold']}")
         self.inductive_pm4py_value.setText(result["pm4py_version"])
         self.inductive_time_value.setText(f"{result['discovery_time']:.4f} detik")
+
+        perf = result.get("performance", {})
+        self.inductive_soundness_time_value.setText(
+            f"{perf['soundness_time']:.4f} detik" if "soundness_time" in perf else "-"
+        )
+        self.inductive_total_time_value.setText(
+            f"{perf['total_time']:.4f} detik" if "total_time" in perf else "-"
+        )
+
         self.inductive_soundness_value.setText(result["soundness"]["status"])
         self.inductive_diagnostics.setHtml(soundness_report_html(result["net"], result["soundness"], result["algorithm"]))
         self.inductive_quality_button.setEnabled(True)
         self.inductive_viewer.show_model(result)
+        self.refresh_model_evaluation()
 
     def calculate_inductive_quality(self):
         df = self.get_active_dataframe()
@@ -1661,6 +1658,52 @@ class MainWindow(QMainWindow):
             val = result[k]["value"]
             lbl.setText(f"{val:.6f}" if val is not None else "N/A")
         self.inductive_quality_button.setEnabled(True)
+        self.refresh_model_evaluation()
+
+    # ------------------------------------------------------------------
+    # MODEL EVALUATION PAGE
+    # ------------------------------------------------------------------
+    def create_model_eval_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
+
+        top = QHBoxLayout()
+        refresh_btn = QPushButton("Refresh Evaluation Summary")
+        refresh_btn.clicked.connect(self.refresh_model_evaluation)
+        top.addWidget(refresh_btn)
+        top.addStretch()
+        layout.addLayout(top)
+
+        panel = self.create_panel("Perbandingan Kualitas Model (Alpha Miner vs Inductive Miner)")
+        self.model_eval_table = self.create_simple_table(
+            ["Metric", "Alpha Miner", "Inductive Miner"],
+            320,
+        )
+        panel.layout().addWidget(self.model_eval_table)
+        layout.addWidget(panel, 1)
+        return page
+
+    def refresh_model_evaluation(self):
+        alpha = self.result_alpha or {}
+        ind = self.result_inductive or {}
+
+        def fmt_sound(res):
+            return res.get("soundness", {}).get("status", "-") if res else "-"
+
+        def fmt_time(res):
+            return f"{res['discovery_time']:.4f} s" if "discovery_time" in res else "-"
+
+        rows = [
+            ["Discovery Time", fmt_time(alpha), fmt_time(ind)],
+            ["Soundness", fmt_sound(alpha), fmt_sound(ind)],
+            ["Fitness", self.alpha_fitness_value.text(), self.inductive_fitness_value.text()],
+            ["Precision", self.alpha_precision_value.text(), self.inductive_precision_value.text()],
+            ["Generalization", self.alpha_generalization_value.text(), self.inductive_generalization_value.text()],
+            ["Simplicity", self.alpha_simplicity_value.text(), self.inductive_simplicity_value.text()],
+        ]
+        self.fill_table(self.model_eval_table, rows)
 
     # ------------------------------------------------------------------
     # TAHAP 2: PROCESS MAPS, VARIANTS, PERFORMANCE & EXPORT
@@ -1681,15 +1724,28 @@ class MainWindow(QMainWindow):
         self.render_dfg_btn.setEnabled(False)
         self.render_dfg_btn.clicked.connect(self.render_process_map)
         ctrl.addWidget(self.render_dfg_btn)
+
+        self.dfg_fit_btn = QPushButton("Fit to Window")
+        self.dfg_fit_btn.setEnabled(False)
+        self.dfg_fit_btn.clicked.connect(lambda: self.update_dfg_view(fit=True))
+        ctrl.addWidget(self.dfg_fit_btn)
+
+        self.dfg_actual_btn = QPushButton("100% (Asli)")
+        self.dfg_actual_btn.setEnabled(False)
+        self.dfg_actual_btn.clicked.connect(lambda: self.update_dfg_view(fit=False))
+        ctrl.addWidget(self.dfg_actual_btn)
+
         ctrl.addStretch()
         layout.addLayout(ctrl)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
+        self.dfg_scroll = QScrollArea()
+        self.dfg_scroll.setWidgetResizable(True)
         self.dfg_image_label = QLabel("Impor dataset lalu klik Generate Process Map.")
         self.dfg_image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        scroll.setWidget(self.dfg_image_label)
-        layout.addWidget(scroll, 1)
+        self.dfg_scroll.setWidget(self.dfg_image_label)
+        layout.addWidget(self.dfg_scroll, 1)
+
+        self._dfg_pixmap = None
         return page
 
     def render_process_map(self):
@@ -1699,10 +1755,26 @@ class MainWindow(QMainWindow):
         try:
             mode = self.dfg_mode_combo.currentText()
             img_path = generate_dfg_image(df, mode=mode)
-            pixmap = QPixmap(img_path)
-            self.dfg_image_label.setPixmap(pixmap)
+            self._dfg_pixmap = QPixmap(img_path)
+            self.dfg_fit_btn.setEnabled(True)
+            self.dfg_actual_btn.setEnabled(True)
+            self.update_dfg_view(fit=True)  # Otomatis Fit to Window saat pertama render
         except Exception as err:
             QMessageBox.critical(self, "Process Map Error", str(err))
+
+    def update_dfg_view(self, fit=True):
+        if self._dfg_pixmap is None or self._dfg_pixmap.isNull():
+            return
+        if fit:
+            viewport_size = self.dfg_scroll.viewport().size()
+            scaled = self._dfg_pixmap.scaled(
+                viewport_size,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            self.dfg_image_label.setPixmap(scaled)
+        else:
+            self.dfg_image_label.setPixmap(self._dfg_pixmap)
 
     def create_variants_page(self):
         page = QWidget()
