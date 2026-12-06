@@ -422,12 +422,12 @@ class MainWindow(QMainWindow):
         # 1. TOP NAVIGATION BAR
         navbar = QWidget()
         navbar.setObjectName("navbar")
-        navbar.setFixedHeight(56)
+        navbar.setFixedHeight(40)
         nav_layout = QHBoxLayout(navbar)
         nav_layout.setContentsMargins(20, 0, 20, 0)
         nav_layout.setSpacing(14)
 
-        brand = QLabel("◆  Process Mining Studio")
+        brand = QLabel("Process Mining Studio")
         brand.setObjectName("brand")
         nav_layout.addWidget(brand)
         nav_layout.addStretch()
@@ -533,95 +533,89 @@ class MainWindow(QMainWindow):
     def apply_styles(self):
         self.setStyleSheet("""
             QWidget {
-                font-family: "Inter", "Segoe UI", sans-serif;
+                font-family: "Segoe UI", sans-serif;
                 font-size: 9pt;
-                color: #1E293B;
-                background-color: #F8FAFC;
+                color: #222222;
+                background-color: #F4F4F4;
             }
-            QMainWindow { background-color: #F8FAFC; }
-            QWidget#navbar { background-color: #0F172A; }
+            QMainWindow { background-color: #F4F4F4; }
+            QWidget#navbar { background-color: #FFFFFF; border-bottom: 1px solid #D0D0D0; }
 
             QLabel#brand {
-                color: #FFFFFF; background: transparent;
-                font-size: 15px; font-weight: bold;
+                color: #222222; background: transparent;
+                font-size: 13px; font-weight: bold;
             }
-            QLabel#topBadge {
-                background-color: #1E293B; color: #E2E8F0;
-                padding: 5px 12px; border-radius: 4px; border: 1px solid #334155;
-            }
-            QLabel#topStatus {
-                background-color: #064E3B; color: #A7F3D0;
-                padding: 5px 12px; border-radius: 4px; font-weight: bold;
+            QLabel#topBadge, QLabel#topStatus {
+                background: transparent; color: #555555; padding: 4px 8px;
             }
 
             QWidget#sidebar {
-                background-color: #FFFFFF; border-right: 1px solid #E2E8F0;
+                background-color: #FAFAFA; border-right: 1px solid #D0D0D0;
             }
             QPushButton#sidebarBtn {
-                background-color: transparent; color: #475569;
-                text-align: left; padding: 10px 16px; border: none;
-                border-radius: 6px; margin: 1px 8px; font-weight: 500;
+                background-color: transparent; color: #333333;
+                text-align: left; padding: 8px 16px; border: none;
+                border-radius: 0px; margin: 0px; font-weight: normal;
             }
-            QPushButton#sidebarBtn:hover {
-                background-color: #F1F5F9; color: #0F172A;
-            }
+            QPushButton#sidebarBtn:hover { background-color: #EBEBEB; }
             QPushButton#sidebarBtn:checked {
-                background-color: #EFF6FF; color: #1D4ED8;
-                font-weight: bold; border-left: 3px solid #2563EB;
+                background-color: #E0E0E0; color: #111111; font-weight: bold;
             }
 
             QFrame#pageHeader {
-                background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0;
+                background-color: #FFFFFF; border-bottom: 1px solid #D0D0D0;
             }
-            QLabel#breadcrumb { color: #64748B; font-size: 8pt; background: transparent; }
-            QLabel#pageTitle { color: #0F172A; font-size: 16px; font-weight: bold; background: transparent; }
-            QLabel#pageDesc { color: #64748B; font-size: 9pt; background: transparent; }
+            QLabel#breadcrumb { color: #777777; font-size: 8pt; background: transparent; }
+            QLabel#pageTitle { color: #222222; font-size: 14px; font-weight: bold; background: transparent; }
+            QLabel#pageDesc { color: #666666; font-size: 9pt; background: transparent; }
 
             QLabel#sectionTitle {
-                background: transparent; color: #0F172A;
+                background: transparent; color: #222222;
                 font-size: 10pt; font-weight: bold; padding: 3px 0px;
             }
 
             QFrame#metricCard {
-                background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px;
+                background-color: #FFFFFF; border: 1px solid #D0D0D0; border-radius: 3px;
             }
-            QLabel#metricTitle { background: transparent; color: #64748B; font-size: 8pt; }
+            QLabel#metricTitle { background: transparent; color: #666666; font-size: 8pt; }
             QLabel#metricValue {
-                background: transparent; color: #0F172A;
-                font-size: 16px; font-weight: bold;
+                background: transparent; color: #222222;
+                font-size: 15px; font-weight: bold;
             }
 
             QFrame#panel {
-                background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px;
+                background-color: #FFFFFF; border: 1px solid #D0D0D0; border-radius: 3px;
             }
             QLabel#panelTitle {
-                background: transparent; color: #0F172A;
+                background: transparent; color: #222222;
                 font-size: 10pt; font-weight: bold;
             }
 
             QPushButton {
-                background-color: #1E3A8A; color: white; border: none;
-                border-radius: 5px; padding: 8px 14px; font-weight: 500;
+                background-color: #FFFFFF; color: #222222; border: 1px solid #B5B5B5;
+                border-radius: 3px; padding: 6px 12px;
             }
-            QPushButton:hover { background-color: #1D4ED8; }
-            QPushButton:disabled { background-color: #94A3B8; }
+            QPushButton:hover { background-color: #EDEDED; }
+            QPushButton:pressed { background-color: #DDDDDD; }
+            QPushButton:disabled { color: #999999; background-color: #F4F4F4; border-color: #D0D0D0; }
 
             QLineEdit, QComboBox, QDateTimeEdit, QDoubleSpinBox, QSpinBox {
-                background-color: #FFFFFF; border: 1px solid #CBD5E1;
-                padding: 7px; border-radius: 5px;
+                background-color: #FFFFFF; border: 1px solid #B5B5B5;
+                padding: 5px; border-radius: 3px;
             }
             QListWidget, QTableView {
-                background-color: #FFFFFF; alternate-background-color: #F8FAFC;
-                gridline-color: #E2E8F0; border: 1px solid #E2E8F0;
-                selection-background-color: #DBEAFE; selection-color: #1E3A8A;
+                background-color: #FFFFFF; alternate-background-color: #F7F7F7;
+                gridline-color: #E0E0E0; border: 1px solid #D0D0D0;
+                selection-background-color: #D6D6D6; selection-color: #111111;
             }
             QHeaderView::section {
-                background-color: #F1F5F9; color: #334155; padding: 8px;
-                border: none; border-bottom: 1px solid #CBD5E1; font-weight: bold;
+                background-color: #EFEFEF; color: #333333; padding: 6px;
+                border: none; border-bottom: 1px solid #D0D0D0; border-right: 1px solid #E0E0E0;
+                font-weight: bold;
             }
-            QProgressBar { background: #E2E8F0; border: none; border-radius: 4px; height: 8px; }
-            QProgressBar::chunk { background: #2563EB; border-radius: 4px; }
-            QStatusBar { background-color: #FFFFFF; border-top: 1px solid #E2E8F0; color: #475569; }
+            QProgressBar { background: #E0E0E0; border: none; border-radius: 2px; height: 8px; }
+            QProgressBar::chunk { background: #777777; border-radius: 2px; }
+            QStatusBar { background-color: #FFFFFF; border-top: 1px solid #D0D0D0; color: #555555; }
         """)
 
     # ------------------------------------------------------------------
@@ -647,7 +641,8 @@ class MainWindow(QMainWindow):
         layout.addStretch()
 
         info_box = QFrame()
-        info_box.setStyleSheet("background: #F1F5F9; margin: 8px; border-radius: 6px; padding: 8px;")
+        info_box.setObjectName("sideInfo")
+        info_box.setStyleSheet("QFrame#sideInfo { background: transparent; border-top: 1px solid #D0D0D0; }")
         info_layout = QVBoxLayout(info_box)
         self.sidebar_file = QLabel("No dataset selected")
         self.sidebar_file.setWordWrap(True)
@@ -656,7 +651,7 @@ class MainWindow(QMainWindow):
         for lbl in (self.sidebar_file, self.side_cases, self.side_events):
             lbl.setStyleSheet("background: transparent; font-size: 8pt;")
             info_layout.addWidget(lbl)
-        self.sidebar_file.setStyleSheet("font-weight: bold; color: #0F172A; background: transparent; font-size: 8pt;")
+        self.sidebar_file.setStyleSheet("font-weight: bold; color: #222222; background: transparent; font-size: 8pt;")
         layout.addWidget(info_box)
 
         return sidebar
@@ -720,7 +715,7 @@ class MainWindow(QMainWindow):
         panel = self.create_panel(title)
         lbl = QLabel(message)
         lbl.setWordWrap(True)
-        lbl.setStyleSheet("color: #475569; padding: 12px 0;")
+        lbl.setStyleSheet("color: #555555; padding: 12px 0;")
         panel.layout().addWidget(lbl)
         layout.addWidget(panel)
         layout.addStretch()
@@ -1352,7 +1347,7 @@ class MainWindow(QMainWindow):
         top_activity = activity.head(15).iloc[::-1]
         self.activity_figure.clear()
         ax = self.activity_figure.add_subplot(111)
-        bars = ax.barh(top_activity["Activity"].astype(str), top_activity["Frequency"], color="#2563EB", height=0.62)
+        bars = ax.barh(top_activity["Activity"].astype(str), top_activity["Frequency"], color="#6B6B6B", height=0.62)
         ax.bar_label(bars, labels=[f"{int(v):,}" for v in top_activity["Frequency"]], padding=3, fontsize=6)
         ax.tick_params(axis="both", labelsize=7)
         ax.grid(axis="x", linestyle="--", alpha=0.25)
@@ -1373,8 +1368,8 @@ class MainWindow(QMainWindow):
                 daily = ts.dt.date.value_counts().sort_index()
                 self.timeline_figure.clear()
                 ax_t = self.timeline_figure.add_subplot(111)
-                ax_t.plot(daily.index, daily.values, color="#0F172A", linewidth=1.5)
-                ax_t.fill_between(daily.index, daily.values, color="#DBEAFE", alpha=0.5)
+                ax_t.plot(daily.index, daily.values, color="#333333", linewidth=1.5)
+                ax_t.fill_between(daily.index, daily.values, color="#CCCCCC", alpha=0.5)
                 ax_t.tick_params(axis="both", labelsize=7)
                 ax_t.grid(True, linestyle="--", alpha=0.25)
                 for side in ("top", "right"):
@@ -1387,7 +1382,7 @@ class MainWindow(QMainWindow):
         self.duration_figure.clear()
         ax_d = self.duration_figure.add_subplot(111)
         if not valid_days.empty:
-            ax_d.hist(valid_days, bins=20, color="#1E3A8A", edgecolor="white", alpha=0.85)
+            ax_d.hist(valid_days, bins=20, color="#6B6B6B", edgecolor="white", alpha=0.85)
         ax_d.tick_params(axis="both", labelsize=7)
         ax_d.set_xlabel("Days", fontsize=7)
         ax_d.grid(axis="y", linestyle="--", alpha=0.25)
