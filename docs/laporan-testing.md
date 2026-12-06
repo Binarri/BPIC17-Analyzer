@@ -10,11 +10,13 @@ sinkronisasi antarhalaman setelah filter / impor ulang, serta waktu proses per f
 
 | Jenis tes | Hasil |
 |---|---|
-| Unit test (`pytest tests/`) | **147 / 147 lulus** (setelah perbaikan) |
-| Alur & sinkronisasi GUI (skrip end-to-end) | Sebelum perbaikan 60 / 69 — setelah perbaikan **69 / 69** (lihat §4) |
-| Widget GUI per halaman (CSV dialog, filter, process map, statistics, petri viewer) | **72 / 73 lulus** — 1 gagal adalah artefak skrip tes, bukan bug |
+| Unit test (`pytest tests/`) — positif, negatif, regresi | **165 / 165 lulus** |
+| Alur & sinkronisasi GUI (skrip end-to-end) | Sebelum perbaikan 60 / 69 — setelah perbaikan **73 / 73** (lihat §4) |
+| Widget GUI per halaman (CSV dialog, filter, process map, statistics, petri viewer) | **73 / 73 lulus** |
 | Tombol sebelum impor, case explorer, rework, dashboard | **23 / 23 lulus** |
-| Benchmark fungsi (Sepsis + BPIC17) | lihat §5 |
+| Workspace ProM (actions, PNML, conformance, tutup aplikasi saat proses berjalan) | **lulus**, exit code 0 |
+| Panduan testing manual (`docs/panduan-testing-manual.md`, data `data_uji/`) dicek otomatis | **38 / 38 lulus** |
+| Benchmark fungsi sebelum & sesudah optimasi (Sepsis + BPIC17) | lihat §5 |
 
 Bug yang ditemukan:
 
@@ -25,16 +27,26 @@ Bug yang ditemukan:
 | 3–11 | Sedang | 9 masalah sinkronisasi: hasil lama tetap tampil setelah filter / impor dataset baru | **Sudah diperbaiki**: `reset_analysis_results()` + hasil proses dari log lama diabaikan (`tests/test_app_sync.py`); alur GUI kini 69/69 |
 | 12 | Sedang | Alignments "semua varian" pada model Inductive Miner sangat lama (>15 menit di Sepsis) | **Sudah diperbaiki**: default 100 varian terbanyak + info cakupan case |
 | 13 | Rendah | Fungsi modul menerima input tak valid (None, timestamp tanpa zona waktu, case ID integer) dengan error mentah | Tidak terjadi lewat GUI; dicatat saja |
+| 14 | **Tinggi** | Menutup aplikasi saat perhitungan masih berjalan (mis. soundness) → "QThread: Destroyed while thread is still running", exit code 127 | **Sudah diperbaiki**: registry thread + `finish_application()`; proses soundness anak dihentikan (`tests/test_qt_workers.py`) |
+| 15 | Sedang | Ekspor XES/CSV log besar membekukan jendela (BPIC17: >3 menit) | **Sudah diperbaiki**: ekspor di thread latar + label status, writer XES baru (§5) |
+| 16 | Rendah | Halaman Variants kosong sampai tombol "Analyze Variants" diklik | **Sudah diperbaiki**: varian dihitung otomatis saat halaman dibuka / log berubah, tombol disembunyikan |
 
 ## 2. Unit test (`pytest`)
 
-`141 passed` (± 2 menit). Termasuk tes baru:
+`165 passed` (± 3 menit). Termasuk tes baru:
 
 - `tests/test_prom_features.py` (26 tes) — Heuristics Miner, parameter noise IM, PNML (round trip, marking ditebak,
   berkas rusak/salah ekstensi), conformance (token replay & alignments dibandingkan langsung dengan
   `pm4py.fitness_token_based_replay` / `pm4py.fitness_alignments` → identik), workspace & perbandingan model.
 - `tests/test_qt_workers.py` (5 tes) — regresi Bug #2: setiap panel diberi 6 permintaan beruntun di proses terpisah;
-  tes terbukti **gagal** bila perbaikan dicabut dan **lulus** setelah diperbaiki.
+  tes terbukti **gagal** bila perbaikan dicabut dan **lulus** setelah diperbaiki. Ditambah tes tutup aplikasi
+  (thread sopan & thread yang tidak bisa dihentikan → exit 0) dan pembatalan soundness.
+- `tests/test_app_sync.py` (4 tes) — regresi masalah sinkronisasi #3–#11.
+- `tests/test_xes_fast.py` (8 tes) — parser XES cepat dibandingkan langsung dengan `pm4py.read_xes`
+  (XES sintetis, `.xes.gz`, data uji, Sepsis) → identik; fallback ke PM4Py bila parser gagal; XES rusak ditolak.
+- `tests/test_trace_index.py` (5 tes) — urutan event per case & trace identik dengan `sort_values` / groupby biasa.
+- `tests/test_exporter.py` — ekspor XES dibaca ulang PM4Py → identik; hasil sama untuk berbagai ukuran chunk.
+- `tests/test_importer.py` — event tanpa timestamp dibuang & dihitung, case ID selalu teks.
 
 ## 3. Tes positif & negatif per fitur
 
@@ -47,7 +59,7 @@ Bug yang ditemukan:
 | CSV kolom tak dikenal, kolom dipakai dua peran | ✅ wajib pilih manual / ditolak |
 | CSV kosong, header saja, non-UTF8 (latin-1) | ✅ tidak crash, pesan jelas |
 | XES rusak / kosong | ✅ pesan "Import Failed", dataset lama tetap aktif, tombol impor aktif lagi |
-| XES dengan event tanpa timestamp | ⚠️ impor berhasil, tapi fitur lain gagal → **Bug #1** |
+| XES dengan event tanpa timestamp | ✅ event dibuang, jumlahnya tampil ("Event tanpa timestamp valid (dibuang): N") — dulu **Bug #1** |
 
 ### Filter (Disco-style)
 | Skenario | Hasil |
@@ -104,7 +116,9 @@ PNML → impor CSV kedua → impor berkas rusak.
 ekspor CSV/XES, dan discovery yang dijalankan ulang — semuanya memakai log terfilter. Impor dataset baru mereset filter,
 process map, combo rework, dan workspace menyimpan kedua log.
 
-**Yang tidak sinkron (9 gagal):**
+**Yang tidak sinkron sebelum perbaikan (9 gagal) — kini semuanya sudah diperbaiki:** sidebar menampilkan
+"(terfilter)", Variants dihitung ulang otomatis, hasil discovery/rework/viewer lama dikosongkan, dan hasil proses
+yang masih berjalan dari log lama diabaikan.
 
 | # | Kapan | Gejala |
 |---|---|---|
@@ -118,37 +132,47 @@ process map, combo rework, dan workspace menyimpan kedua log.
 | 10 | setelah impor dataset baru | Tabel Variants masih berisi varian dataset lama |
 | 11 | setelah impor dataset baru | Hasil rework dataset lama masih tersimpan |
 
-Usulan perbaikan: satu fungsi `invalidate_results()` di `app.py` yang dipanggil saat log aktif berubah (filter atau impor):
-mengosongkan/menandai tab discovery, viewer, rework, dan me-refresh Variants serta info sidebar.
+Perbaikan: `reset_analysis_results()` di `app.py` dipanggil setiap log aktif berubah (filter atau impor), ditambah
+penghitung generasi log sehingga hasil worker dari log lama diabaikan.
 
-## 5. Waktu proses per fungsi
+## 5. Waktu proses per fungsi — sebelum & sesudah optimasi
 
-Sepsis selesai seluruhnya; BPIC17 baru sampai Alpha Miner (benchmark masih berjalan saat laporan ditulis).
+Benchmark akhir dijalankan saat CPU tidak dipakai proses lain (laptop 4 CPU, 7,7 GB RAM). Semua langkah **OK**
+di kedua dataset, dan hasil analisis (jumlah case/varian, fitness, precision, soundness) **sama persis**
+dengan sebelum optimasi.
 
-| Fungsi | Sepsis (1.050 case) | BPIC17 (31.509 case) |
-|---|---|---|
-| import_xes | 1,0 s | **99,5 s** (59 s parsing PM4Py + ~40 s konversi EventLog→DataFrame di dalam PM4Py) |
-| generate_overview | 0,03 s | 0,5 s |
-| analyze_variants | 0,12 s | 5,4 s |
-| analyze_1115_1118 | 0,9 s | 0,9 s |
-| statistics (case_table / active_cases) | ≤ 0,12 s | 4,7 / 5,0 s |
-| filter (rata-rata) | 0,005–0,11 s | 0,2–5,5 s (variation 5,5 s) |
-| build_process_map | ≤ 0,07 s | 2,7–6,4 s |
-| render_process_map_svg | 0,77 s | 1,2 s |
-| generate_dfg_image (tidak dipakai GUI) | 2,9 s | **152 s** |
-| discover_alpha | 0,07 s | 3,6 s |
-| discover_inductive (0.0 / 0.2) | 0,60 / 0,29 s | – |
-| discover_heuristics | 0,17 s | – |
-| render_petri_net | 0,8–1,3 s | – |
-| check_soundness Alpha / IM / IMf / HM | 5,1 s / 60 s (timeout) / 24,6 s / 7,8 s | – |
-| export / import PNML | ≤ 0,03 s | – |
-| token replay Alpha / IM / IMf / HM | 0,8 / 2,9 / 1,3 / 3,9 s | – |
-| alignments Alpha (semua 846 varian) / IMf / HM (100 varian) | 6,3 / 2,7 / 11,1 s | – |
-| kualitas 4 dimensi (per model) | 0,7–1,6 s | – |
-| export CSV / XES, impor CSV ulang | 0,19 / 2,3 / 0,29 s | – |
+| Fungsi | Sepsis sesudah | BPIC17 sebelum | BPIC17 sesudah |
+|---|---|---|---|
+| import_xes | 1,0 s | 99,5 s | **32,4 s** (parser streaming `modules/xes_fast.py`) |
+| analyze_variants | 0,02 s | 5,4 s | **1,0 s** |
+| statistics: case_table / overview / active cases | ≤ 0,02 s | 4,7 / 4,8 / 5,0 s | **0,8 / 1,2 / 0,9 s** |
+| filter variation / follower / endpoints | ≤ 0,04 s | 5,5 / 2,6 / 2,2 s | **0,7 / 1,9 / 1,9 s** |
+| variant_table (daftar varian di filter) | 0,01 s | 9,2 s | **0,6 s** |
+| build_process_map (absolut / case / performa) | ≤ 0,07 s | 2,7 / 6,4 / 5,6 s | 2,6 / 5,6 / 4,7 s |
+| discover_alpha / heuristics | 0,05 / 0,19 s | 3,6 / 10,7 s | 3,1 / 8,8 s |
+| discover_inductive noise 0.0 / 0.2 | 0,57 / 0,20 s | 137 / 106 s | 88 / 65 s (internal PM4Py) |
+| token replay Alpha / IM / IMf / HM | 0,7 / 1,2 / 0,9 / 1,0 s | 60 / 182 / 295 / 150 s | **30 / 55 / 55 / 52 s** |
+| kualitas: fitness | 0,6–1,0 s | 46–99 s | **26–56 s** |
+| alignments 100 varian Alpha / IM / IMf / HM | 5,5 (semua) / – / 2,0 / 9,1 s | 8,5 / 183 / 85 / 194 s | 3,7 / 96 / 56 / 138 s |
+| check_soundness Alpha / IM / IMf / HM | 5,3 / 60 (timeout) / 21 / 4,9 s | 5,1 / 60 / 35 / 18 s | 7,2 / 60 (timeout) / 19 / 5,3 s |
+| export CSV / impor CSV ulang | 0,15 / 0,23 s | 21,6 / 7,5 s | 14,8 / 8,0 s |
+| export XES | 0,23 s | 196 s | **14,7 s** (writer XES baru, di thread latar) |
+| generate_dfg_image (tidak dipakai GUI) | 2,6 s | 152 s | 89 s |
 
-Optimasi impor: parser XES streaming (`modules/xes_fast.py`, eksperimen) menghasilkan DataFrame identik dengan PM4Py
-dan 2× lebih cepat di Sepsis, tetapi di BPIC17 belum terbukti lebih cepat (91 s saat CPU dipakai proses lain), jadi belum dipasang.
+Hasil fitness/precision BPIC17 (TBR): Alpha 0,383 / 0,090; IM 1,000 / 0,141; IMf 0,979 / 0,245; HM 0,951 / 0,671.
+
+Optimasi yang dipasang:
+- **Impor XES** — `modules/xes_fast.py` membaca XES/XES.gz secara streaming (lxml) langsung ke DataFrame,
+  tanpa membangun EventLog PM4Py dulu. Hasil identik dengan `pm4py.read_xes` (dites); bila gagal, otomatis
+  kembali ke PM4Py. Atribut bersarang (jarang) disimpan sebagai nilai induknya saja.
+- **Urutan trace per case** — `modules/trace_index.py` mengurutkan event memakai kode integer (`factorize` + `lexsort`)
+  alih-alih `sort_values` + `groupby` string; dipakai Variants, Statistics, filter, dan conformance.
+- **Token replay / fitness** — `model_quality.fast_replay()` menyimpan transisi aktif per marking selama replay;
+  hasil identik, ±2–5× lebih cepat.
+- **Ekspor XES** — writer XES sendiri yang tervektorisasi (dibaca ulang PM4Py → identik), dijalankan di thread latar.
+
+Masih lama di log sangat besar (algoritma internal PM4Py, tidak diubah): Inductive Miner, alignments IM/HM,
+soundness IM (dibatasi 60 s → N/A).
 
 ## 6. Detail bug
 
@@ -156,7 +180,21 @@ dan 2× lebih cepat di Sepsis, tetapi di BPIC17 belum terbukti lebih cepat (91 s
 - **Langkah:** impor XES yang sebagian event-nya tidak punya `time:timestamp` (atau nilainya tidak valid) → buka Process Map / jalankan miner.
 - **Hasil:** PM4Py melempar `the timestamp column should not contain any empty value`; Process Map, DFG statis, Alpha, Inductive, Heuristics gagal.
 - **Catatan:** impor CSV aman karena `pm4py.format_dataframe` sudah membuang baris tersebut.
-- **Usulan:** importer XES membuang event ber-timestamp kosong dan menampilkan berapa yang dibuang (seperti Disco), atau setiap modul membuangnya sendiri.
+- **Perbaikan:** importer XES membuang event ber-timestamp kosong dan menampilkan berapa yang dibuang (seperti Disco).
+
+### Bug #14 — exit code 127 saat aplikasi ditutup
+- **Langkah:** jalankan soundness / Inductive Miner di log besar → tutup jendela sebelum selesai.
+- **Penyebab:** Qt menghapus `QThread` yang masih berjalan saat keluar.
+- **Perbaikan:** semua thread dicatat (`modules/qt_workers.py`); saat keluar diminta berhenti dan ditunggu 2 detik;
+  proses anak soundness dihentikan; bila masih ada perhitungan PM4Py yang tidak bisa diinterupsi, proses diakhiri
+  bersih (`TerminateProcess`) dengan exit code 0.
+
+### Catatan — Heuristics Miner "Not Sound" pada `data_uji/01_pinjaman_standar.csv`
+Ini perilaku algoritma, bukan bug aplikasi. Konversi heuristics net → Petri net di PM4Py menjadikan "Tolak"
+sebuah AND-join (butuh token dari dua cabang sekaligus) padahal di log keduanya alternatif (XOR), dan place
+self-loop "Cek Fraud" tidak pernah mendapat token sehingga transisinya mati. Akibatnya token replay 0% trace fit
+(log fitness 0,867). Heuristics Miner memang **tidak menjamin** model sound; Inductive Miner menjamin
+(model pada data yang sama: sound, fitness 1,0). Bisa ditunjukkan di presentasi sebagai perbandingan algoritma.
 
 ### Bug #2 — aplikasi tertutup sendiri (sudah diperbaiki)
 - **Langkah:** geser slider Process Map dengan cepat, atau terapkan filter beruntun pada log besar.
@@ -165,8 +203,8 @@ dan 2× lebih cepat di Sepsis, tetapi di BPIC17 belum terbukti lebih cepat (91 s
 
 ### Temuan #12 — alignments lambat
 Alignments dihitung per varian. Pada Sepsis, model Alpha selesai 6 detik untuk 846 varian, tetapi model Inductive Miner
-(39 place / 50 transisi, banyak silent transition) tidak selesai dalam 15 menit. Usulan: default "maks varian" di Workspace
-diisi (mis. 100 varian terbanyak, menutup sebagian besar case) dan "semua" hanya bila dipilih sendiri.
+(39 place / 50 transisi, banyak silent transition) tidak selesai dalam 15 menit. Perbaikan: default "maks varian" di
+Workspace = 100 varian terbanyak (hasil menampilkan cakupan case); "0 = semua" hanya bila dipilih sendiri.
 
 ### Temuan #13 — input tak valid ke fungsi modul (rendah)
 `None` → `AttributeError`; timestamp tanpa zona waktu → `TypeError` di filter timeframe; case ID integer → error di miner.

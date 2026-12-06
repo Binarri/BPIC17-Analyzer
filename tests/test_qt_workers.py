@@ -104,3 +104,88 @@ def test_start_worker_keeps_reference_until_finished():
         app.processEvents()
         time.sleep(0.01)
     assert not owner.__dict__["_live_workers"]
+
+
+EXIT_SCRIPT = textwrap.dedent(
+    """
+    import os, sys, time
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    sys.path.insert(0, {root!r})
+    from PySide6.QtCore import QObject, QThread, QTimer
+    from PySide6.QtWidgets import QApplication
+    from modules.qt_workers import finish_application, start_worker
+
+    class Stubborn(QThread):
+        # Mensimulasikan perhitungan PM4Py panjang yang tidak bisa disela.
+        def run(self):
+            end = time.time() + 30
+            while time.time() < end:
+                sum(range(10000))
+
+    class Polite(QThread):
+        def run(self):
+            while not self.isInterruptionRequested():
+                self.msleep(20)
+
+    def main():
+        app = QApplication([])
+        owner = QObject()
+        start_worker(owner, Polite())
+        if sys.argv[1] == "stubborn":
+            start_worker(owner, Stubborn())
+        QTimer.singleShot(300, app.quit)
+        started = time.time()
+        code = finish_application(app.exec(), timeout_ms=500)
+        print("SELESAI", round(time.time() - started, 1), flush=True)
+        return code
+
+    if __name__ == "__main__":
+        sys.exit(main())
+    """
+)
+
+
+@pytest.mark.parametrize("mode", ["polite", "stubborn"])
+def test_menutup_aplikasi_saat_thread_berjalan_tidak_crash(tmp_path, mode):
+    # Regresi: dulu proses keluar dengan crash (exit code 127,
+    # "QThread: Destroyed while thread is still running").
+    script = tmp_path / "exit.py"
+    script.write_text(EXIT_SCRIPT.format(root=str(ROOT)), encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(script), mode], capture_output=True, text=True,
+        timeout=120, cwd=str(ROOT), env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+    )
+    assert proc.returncode == 0, (proc.returncode, proc.stderr[-2000:])
+    if mode == "polite":
+        assert "SELESAI" in proc.stdout  # berhenti normal, tanpa hard exit
+
+
+def test_soundness_berhenti_saat_thread_diminta_berhenti():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import time
+
+    from PySide6.QtCore import QThread
+    from PySide6.QtWidgets import QApplication
+
+    import modules.soundness as soundness
+
+    QApplication.instance() or QApplication([])
+    calls = {"n": 0}
+
+    class FakeConnection:
+        def poll(self, timeout):
+            calls["n"] += 1
+            time.sleep(timeout or 0)
+            return False
+
+    class Runner(QThread):
+        def run(self):
+            self.result = soundness._wait_for_result(FakeConnection(), 30)
+
+    runner = Runner()
+    runner.start()
+    time.sleep(0.5)
+    started = time.time()
+    runner.requestInterruption()
+    assert runner.wait(3000)
+    assert runner.result == "interrupted" and time.time() - started < 2

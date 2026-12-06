@@ -1,0 +1,56 @@
+Kasus;Kegiatan;Waktu;Petugas
+P01;Ajukan Pinjaman;05/01/2026 08:00;Sistem
+P01;Verifikasi Dokumen;06/01/2026 08:00;Budi
+P01;Cek Fraud;07/01/2026 09:00;Sari
+P01;Setujui;08/01/2026 11:00;Andi
+P01;Kirim Dana;09/01/2026 14:00;Sistem
+P02;Ajukan Pinjaman;14/01/2026 08:00;Sistem
+P02;Verifikasi Dokumen;15/01/2026 08:00;Budi
+P02;Cek Fraud;16/01/2026 09:00;Sari
+P02;Setujui;17/01/2026 11:00;Andi
+P02;Kirim Dana;18/01/2026 14:00;Sistem
+P03;Ajukan Pinjaman;23/01/2026 08:00;Sistem
+P03;Verifikasi Dokumen;24/01/2026 08:00;Budi
+P03;Cek Fraud;25/01/2026 09:00;Sari
+P03;Setujui;26/01/2026 11:00;Andi
+P03;Kirim Dana;27/01/2026 14:00;Sistem
+P04;Ajukan Pinjaman;01/02/2026 08:00;Sistem
+P04;Verifikasi Dokumen;02/02/2026 08:00;Budi
+P04;Cek Fraud;03/02/2026 09:00;Sari
+P04;Setujui;04/02/2026 11:00;Andi
+P04;Kirim Dana;05/02/2026 14:00;Sistem
+P05;Ajukan Pinjaman;10/02/2026 08:00;Sistem
+P05;Verifikasi Dokumen;20/02/2026 08:00;Budi
+P05;Cek Fraud;02/03/2026 09:00;Sari
+P05;Setujui;12/03/2026 11:00;Andi
+P05;Kirim Dana;22/03/2026 14:00;Sistem
+P06;Ajukan Pinjaman;19/02/2026 08:00;Sistem
+P06;Verifikasi Dokumen;20/02/2026 08:00;Budi
+P06;Tolak;21/02/2026 09:00;Andi
+P07;Ajukan Pinjaman;28/02/2026 08:00;Sistem
+P07;Verifikasi Dokumen;01/03/2026 08:00;Budi
+P07;Tolak;02/03/2026 09:00;Andi
+P08;Ajukan Pinjaman;09/03/2026 08:00;Sistem
+P08;Verifikasi Dokumen;10/03/2026 08:00;Budi
+P08;Tolak;11/03/2026 09:00;Andi
+P09;Ajukan Pinjaman;18/03/2026 08:00;Sistem
+P09;Verifikasi Dokumen;19/03/2026 08:00;Budi
+P09;Cek Fraud;20/03/2026 09:00;Sari
+P09;Cek Fraud;21/03/2026 11:00;Sari
+P09;Setujui;22/03/2026 14:00;Andi
+P09;Kirim Dana;23/03/2026 18:00;Sistem
+P10;Ajukan Pinjaman;27/03/2026 08:00;Sistem
+P10;Verifikasi Dokumen;28/03/2026 08:00;Budi
+P10;Cek Fraud;29/03/2026 09:00;Sari
+P10;Cek Fraud;30/03/2026 11:00;Dewi
+P10;Setujui;31/03/2026 14:00;Andi
+P10;Kirim Dana;01/04/2026 18:00;Sistem
+P11;Ajukan Pinjaman;05/04/2026 08:00;Sistem
+P11;Verifikasi Dokumen;06/04/2026 08:00;Budi
+P11;Minta Dokumen;07/04/2026 09:00;Budi
+P11;Verifikasi Dokumen;08/04/2026 11:00;Budi
+P11;Cek Fraud;09/04/2026 14:00;Sari
+P11;Setujui;10/04/2026 18:00;Andi
+P11;Kirim Dana;11/04/2026 23:00;Sistem
+P12;Ajukan Pinjaman;14/04/2026 08:00;Sistem
+P12;Tolak;15/04/2026 08:00;Andi

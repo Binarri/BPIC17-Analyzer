@@ -2,6 +2,7 @@ from pathlib import Path
 import importlib.metadata
 import platform
 import sys
+from time import perf_counter
 
 import pandas as pd
 
@@ -78,6 +79,7 @@ from modules.process_map_panel import ProcessMapPanel
 from modules.statistics_panel import StatisticsPanel
 from modules.variants import analyze_variants
 from modules.exporter import export_filtered_xes, export_filtered_csv
+from modules.qt_workers import finish_application, start_worker, track_thread
 
 INDUCTIVE_SOUNDNESS_TIMEOUT = 60
 DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -365,6 +367,26 @@ class ModelQualityWorker(QObject):
             self.failed.emit(f"{type(error).__name__}: {error}")
         finally:
             self.finished.emit()
+
+
+class ExportWorker(QThread):
+    """Menyimpan log aktif ke berkas di thread terpisah (log besar butuh puluhan detik)."""
+    succeeded = Signal(str, float)
+    failed = Signal(str)
+
+    def __init__(self, export_function, dataframe, file_path):
+        super().__init__()
+        self.export_function = export_function
+        self.dataframe = dataframe
+        self.file_path = file_path
+
+    def run(self):
+        started = perf_counter()
+        try:
+            self.export_function(self.dataframe, self.file_path)
+            self.succeeded.emit(str(self.file_path), perf_counter() - started)
+        except Exception as error:
+            self.failed.emit(f"{type(error).__name__}: {error}")
 
 
 class ReworkAnalysisWorker(QThread):
@@ -1003,7 +1025,7 @@ class MainWindow(QMainWindow):
         self.worker_rework.succeeded.connect(self.on_rework_succeeded)
         self.worker_rework.failed.connect(lambda m: QMessageBox.critical(self, "Gagal", m))
         self.worker_rework.finished.connect(lambda: self.run_rework_btn.setEnabled(True))
-        self.worker_rework.start()
+        start_worker(self, self.worker_rework)
 
     def on_rework_succeeded(self, result):
         if not self.job_is_current("rework"):
@@ -1321,7 +1343,7 @@ class MainWindow(QMainWindow):
         self.worker.import_failed.connect(self.import_failed)
         self.worker.overview_failed.connect(self.overview_failed)
         self.worker.finished.connect(self.import_finished)
-        self.worker.start()
+        start_worker(self, self.worker)
 
     def import_succeeded(self, imported):
         self.active_data = {"import": imported, "overview": None}
@@ -1522,7 +1544,7 @@ class MainWindow(QMainWindow):
         self.worker_alpha.succeeded.connect(self.on_alpha_succeeded)
         self.worker_alpha.failed.connect(lambda m: QMessageBox.critical(self, "Gagal", m))
         self.worker_alpha.finished.connect(lambda: self.run_alpha_button.setEnabled(True))
-        self.worker_alpha.start()
+        start_worker(self, self.worker_alpha)
 
     def on_alpha_succeeded(self, result):
         if not self.job_is_current("alpha"):
@@ -1571,6 +1593,7 @@ class MainWindow(QMainWindow):
         thread.finished.connect(
             lambda: button.setEnabled(getattr(self, f"result_{name}") is not None)
         )
+        track_thread(self, thread)
         thread.start()
 
     def on_quality_failed(self, message):
@@ -1603,7 +1626,7 @@ class MainWindow(QMainWindow):
         self.worker_inductive.succeeded.connect(self.on_inductive_succeeded)
         self.worker_inductive.failed.connect(lambda m: QMessageBox.critical(self, "Gagal", m))
         self.worker_inductive.finished.connect(lambda: self.run_inductive_button.setEnabled(True))
-        self.worker_inductive.start()
+        start_worker(self, self.worker_inductive)
 
     def on_inductive_succeeded(self, result):
         if not self.job_is_current("inductive"):
@@ -1743,7 +1766,7 @@ class MainWindow(QMainWindow):
         self.worker_heuristics.succeeded.connect(self.on_heuristics_succeeded)
         self.worker_heuristics.failed.connect(self.on_heuristics_failed)
         self.worker_heuristics.finished.connect(lambda: self.run_heuristics_button.setEnabled(True))
-        self.worker_heuristics.start()
+        start_worker(self, self.worker_heuristics)
 
     def on_heuristics_failed(self, message):
         self.heuristics_status_label.setText("Heuristics Miner gagal.")
@@ -1893,7 +1916,12 @@ class MainWindow(QMainWindow):
         self.refresh_variants_btn = QPushButton("Analyze Variants")
         self.refresh_variants_btn.setEnabled(False)
         self.refresh_variants_btn.clicked.connect(self.load_variants)
+        # Varian kini dihitung otomatis saat halaman dibuka / log aktif berubah,
+        # jadi tombol manual tidak ditampilkan lagi.
+        self.refresh_variants_btn.setVisible(False)
         top.addWidget(self.refresh_variants_btn)
+        self.variants_info = QLabel("Varian dihitung otomatis dari log aktif (ikut filter). Impor dataset terlebih dahulu.")
+        top.addWidget(self.variants_info)
         top.addStretch()
         layout.addLayout(top)
 
@@ -1909,6 +1937,10 @@ class MainWindow(QMainWindow):
         if df is None:
             return
         v_df = analyze_variants(df)
+        self.variants_dirty = False
+        self.variants_info.setText(
+            f"{len(v_df):,} varian dari {df[CASE_COLUMN].nunique():,} case — log aktif: {self.active_log_name()}"
+        )
         rows = [
             [str(r["Variant"]), f"{r['Cases']:,}", f"{r['Percentage (%)']:.2f}%", f"{r['Avg Duration (Days)']:.2f}", str(r["Trace"])]
             for _, r in v_df.iterrows()
@@ -1940,31 +1972,55 @@ class MainWindow(QMainWindow):
         self.export_csv_btn.clicked.connect(self.handle_export_csv)
         p_layout.addWidget(self.export_csv_btn)
 
+        self.export_status_label = QLabel("")
+        self.export_status_label.setWordWrap(True)
+        p_layout.addWidget(self.export_status_label)
+
         layout.addWidget(panel)
         layout.addStretch()
         return page
 
     def handle_export_xes(self):
-        df = self.get_active_dataframe()
-        if df is None:
-            return
-        path, _ = QFileDialog.getSaveFileName(self, "Export XES", "filtered_log.xes", "XES Files (*.xes)")
-        if path:
-            export_filtered_xes(df, path)
-            QMessageBox.information(self, "Export Berhasil", f"Log disimpan ke {path}")
+        self._start_export("XES", "filtered_log.xes", "XES Files (*.xes)", export_filtered_xes)
 
     def handle_export_csv(self):
+        self._start_export("CSV", "filtered_log.csv", "CSV Files (*.csv)", export_filtered_csv)
+
+    def _start_export(self, kind, default_name, file_filter, export_function):
         df = self.get_active_dataframe()
         if df is None:
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Export CSV", "filtered_log.csv", "CSV Files (*.csv)")
-        if path:
-            export_filtered_csv(df, path)
-            QMessageBox.information(self, "Export Berhasil", f"Log disimpan ke {path}")
+        path, _ = QFileDialog.getSaveFileName(self, f"Export {kind}", default_name, file_filter)
+        if not path:
+            return
+        self.export_xes_btn.setEnabled(False)
+        self.export_csv_btn.setEnabled(False)
+        self.export_status_label.setText(
+            f"Mengekspor {df[CASE_COLUMN].nunique():,} case / {len(df):,} event ke {kind}..."
+        )
+        self.worker_export = ExportWorker(export_function, df, path)
+        self.worker_export.succeeded.connect(self.on_export_succeeded)
+        self.worker_export.failed.connect(self.on_export_failed)
+        self.worker_export.finished.connect(self.on_export_finished)
+        start_worker(self, self.worker_export)
 
+    def on_export_succeeded(self, path, elapsed):
+        self.export_status_label.setText(f"Tersimpan: {path} ({elapsed:.1f} detik)")
+        QMessageBox.information(self, "Export Berhasil", f"Log disimpan ke {path}")
+
+    def on_export_failed(self, message):
+        self.export_status_label.setText("Ekspor gagal.")
+        QMessageBox.critical(self, "Export Gagal", message)
+
+    def on_export_finished(self):
+        has_log = self.get_active_dataframe() is not None
+        self.export_xes_btn.setEnabled(has_log)
+        self.export_csv_btn.setEnabled(has_log)
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
-    sys.exit(app.exec())
+    # finish_application: perhitungan yang masih berjalan saat jendela ditutup
+    # tidak membuat Qt crash ketika proses keluar.
+    sys.exit(finish_application(app.exec()))

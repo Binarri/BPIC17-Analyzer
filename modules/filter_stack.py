@@ -21,7 +21,10 @@ Jenis filter (nama mengikuti Disco):
 Urutan event per case: timestamp, stabil terhadap urutan baris asal.
 """
 
+import numpy as np
 import pandas as pd
+
+from modules.trace_index import case_order, case_traces
 
 CASE = "case:concept:name"
 ACTIVITY = "concept:name"
@@ -36,8 +39,14 @@ FOLLOWER_RELATIONS = ("directly", "eventually")
 
 
 def _ordered(df):
-    out = df.sort_values([CASE, TIMESTAMP], kind="stable", na_position="last")
-    return out.assign(_pos=out.groupby(CASE, sort=False).cumcount())
+    """Event terurut per case lalu timestamp (stabil) + posisi dalam case (_pos)."""
+    # Sama dengan sort_values([CASE, TIMESTAMP], kind="stable"), tetapi memakai
+    # kode integer (np.lexsort) sehingga jauh lebih cepat untuk log besar.
+    order, _, starts, ends = case_order(df)
+    out = df.iloc[order]
+    lengths = ends - starts
+    positions = np.arange(len(order)) - np.repeat(starts, lengths)
+    return out.assign(_pos=positions)
 
 
 def _keep_cases(df, case_ids):
@@ -53,10 +62,7 @@ def _to_utc(value):
 
 def case_variants(df):
     """Series case -> string varian (aktivitas berurutan)."""
-    ordered = _ordered(df)
-    return ordered.groupby(CASE, sort=False)[ACTIVITY].agg(
-        lambda s: VARIANT_SEPARATOR.join(s.astype(str))
-    )
+    return case_traces(df, VARIANT_SEPARATOR)
 
 
 def variant_table(df):

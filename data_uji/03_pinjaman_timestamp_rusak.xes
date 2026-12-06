@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<log xes.version="1.0" xmlns="http://www.xes-standard.org/">
+  <extension name="Concept" prefix="concept" uri="http://www.xes-standard.org/concept.xesext"/>
+  <extension name="Time" prefix="time" uri="http://www.xes-standard.org/time.xesext"/>
+  <extension name="Organizational" prefix="org" uri="http://www.xes-standard.org/org.xesext"/>
+  <extension name="Lifecycle" prefix="lifecycle" uri="http://www.xes-standard.org/lifecycle.xesext"/>
+  <trace>
+    <string key="concept:name" value="P01"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-05T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-06T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-07T09:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Setujui"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-08T11:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Kirim Dana"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P02"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-14T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-15T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-16T09:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Setujui"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-17T11:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Kirim Dana"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-18T14:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P03"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-23T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-24T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-25T09:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Setujui"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-26T11:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Kirim Dana"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-01-27T14:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P04"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-01T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-02T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-03T09:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Setujui"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-04T11:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Kirim Dana"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-05T14:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P05"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-10T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-20T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-02T09:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Setujui"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-12T11:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Kirim Dana"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-22T14:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P06"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-19T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-20T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Tolak"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P07"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-02-28T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-01T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Tolak"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-02T09:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P08"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-09T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-10T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Tolak"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-11T09:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P09"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-18T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-19T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-20T09:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Setujui"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-22T14:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Kirim Dana"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-23T18:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P10"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-27T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-28T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-29T09:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Dewi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-30T11:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Setujui"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-03-31T14:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Kirim Dana"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-01T18:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P11"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-05T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-06T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Minta Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="bukan-tanggal"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Verifikasi Dokumen"/>
+      <string key="org:resource" value="Budi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-08T11:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Cek Fraud"/>
+      <string key="org:resource" value="Sari"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-09T14:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Setujui"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-10T18:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Kirim Dana"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-11T23:00:00+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="P12"/>
+    <event>
+      <string key="concept:name" value="Ajukan Pinjaman"/>
+      <string key="org:resource" value="Sistem"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-14T08:00:00+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Tolak"/>
+      <string key="org:resource" value="Andi"/>
+      <string key="lifecycle:transition" value="complete"/>
+      <date key="time:timestamp" value="2026-04-15T08:00:00+00:00"/>
+    </event>
+  </trace>
+</log>

@@ -4,6 +4,8 @@ Modul Variant Analysis untuk mengekstrak jalur proses unik dari event log.
 
 import pandas as pd
 
+from modules.trace_index import case_durations_days, case_traces
+
 CASE_COLUMN = "case:concept:name"
 ACTIVITY_COLUMN = "concept:name"
 TIMESTAMP_COLUMN = "time:timestamp"
@@ -17,13 +19,10 @@ def analyze_variants(dataframe):
     if dataframe is None or dataframe.empty:
         return pd.DataFrame(columns=["Variant", "Cases", "Percentage (%)", "Avg Duration (Days)", "Trace"])
 
-    df = dataframe.sort_values([CASE_COLUMN, TIMESTAMP_COLUMN], kind="stable").copy()
-    ts = pd.to_datetime(df[TIMESTAMP_COLUMN], errors="coerce", utc=True)
-    df["_ts"] = ts
-
-    grouped = df.groupby(CASE_COLUMN, sort=False)
-    traces = grouped[ACTIVITY_COLUMN].apply(lambda s: " → ".join(s.astype(str)))
-    durations = (grouped["_ts"].max() - grouped["_ts"].min()).dt.total_seconds() / 86400.0
+    # Urutan & penggabungan trace memakai kode integer (lihat modules.trace_index):
+    # hasil sama dengan sort + groupby.apply(join), tetapi jauh lebih cepat.
+    traces = case_traces(dataframe, " → ")
+    durations = case_durations_days(dataframe)
 
     case_df = pd.DataFrame({"trace": traces, "duration": durations})
     total_cases = len(case_df)

@@ -23,6 +23,7 @@ memakai urutan aktivitas.
 from collections import Counter
 from time import perf_counter
 
+import numpy as np
 import pandas as pd
 import pm4py
 from pm4py.objects.log.obj import Event, EventLog, Trace
@@ -49,8 +50,17 @@ def case_variants(dataframe):
         if column not in dataframe.columns:
             raise ValueError(f"Atribut wajib tidak ditemukan: {column}")
 
-    traces = dataframe.groupby(CASE_KEY, sort=False)[ACTIVITY_KEY].agg(
-        lambda s: tuple(str(a) for a in s)
+    # Sama dengan groupby(sort=False).agg(tuple), tetapi tanpa fungsi Python per case.
+    codes, uniques = pd.factorize(dataframe[CASE_KEY], sort=False)
+    order = np.argsort(codes, kind="stable")
+    sorted_codes = codes[order]
+    bounds = np.flatnonzero(np.diff(sorted_codes)) + 1
+    starts = np.concatenate(([0], bounds)).tolist()
+    ends = np.concatenate((bounds, [len(order)])).tolist()
+    acts = dataframe[ACTIVITY_KEY].astype(str).to_numpy()[order].tolist()
+    traces = pd.Series(
+        [tuple(acts[a:b]) for a, b in zip(starts, ends)],
+        index=pd.Index(uniques[sorted_codes[starts]] if len(order) else uniques[:0]),
     )
     counts = Counter(traces.values)
     ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -104,9 +114,14 @@ def token_based_replay(dataframe, net, initial_marking, final_marking):
     started = perf_counter()
     variants, case_table = case_variants(dataframe)
 
-    replayed = pm4py.conformance_diagnostics_token_based_replay(
-        _variant_log(variants["trace"]), net, initial_marking, final_marking
-    )
+    # fast_replay: cache enabled_transitions per marking (hasil identik,
+    # ±1,8x lebih cepat pada BPIC17; lihat modules.model_quality).
+    from modules.model_quality import fast_replay
+
+    with fast_replay():
+        replayed = pm4py.conformance_diagnostics_token_based_replay(
+            _variant_log(variants["trace"]), net, initial_marking, final_marking
+        )
 
     known = model_activities(net)
     rows = []

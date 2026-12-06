@@ -7,6 +7,7 @@ tetap responsif dan pemeriksaan dapat dihentikan
 ketika melewati batas waktu.
 """
 
+import sys
 from multiprocessing import get_context
 from time import monotonic
 import pm4py
@@ -67,6 +68,34 @@ def _soundness_child(connection, net, initial_marking, final_marking):
         connection.close()
 
 
+def _interruption_requested():
+    """True bila thread Qt yang menjalankan fungsi ini diminta berhenti."""
+    qt_core = sys.modules.get("PySide6.QtCore")
+    if qt_core is None:
+        return False
+    try:
+        return bool(qt_core.QThread.currentThread().isInterruptionRequested())
+    except Exception:
+        return False
+
+
+def _wait_for_result(connection, timeout):
+    """
+    Tunggu hasil proses anak dalam langkah kecil agar penutupan aplikasi
+    dapat menghentikannya. True = hasil siap, False = timeout,
+    "interrupted" = thread diminta berhenti.
+    """
+    deadline = None if timeout is None else monotonic() + timeout
+    while True:
+        step = 0.2 if deadline is None else max(0.0, min(0.2, deadline - monotonic()))
+        if connection.poll(step):
+            return True
+        if _interruption_requested():
+            return "interrupted"
+        if deadline is not None and monotonic() >= deadline:
+            return False
+
+
 def check_soundness(
     net,
     initial_marking,
@@ -112,7 +141,17 @@ def check_soundness(
                 timeout_seconds - (monotonic() - started),
             )
 
-        if not parent_conn.poll(remaining):
+        ready = _wait_for_result(parent_conn, remaining)
+        if ready == "interrupted":
+            process.terminate()
+            process.join(timeout=3)
+            return {
+                "status": "N/A",
+                "is_sound": None,
+                "diagnostics": ["Pemeriksaan soundness dibatalkan (aplikasi ditutup)."],
+                "elapsed": monotonic() - started,
+            }
+        if not ready:
             if process.is_alive():
                 process.terminate()
 

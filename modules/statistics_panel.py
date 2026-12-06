@@ -75,13 +75,14 @@ class StatisticsWorker(QThread):
     def run(self):
         try:
             df = self.dataframe
+            cases = case_table(df)  # dipakai bersama tiga perhitungan di bawah
             result = {
-                "overview": overview_stats(df),
-                "cases": case_table(df),
+                "overview": overview_stats(df, cases),
+                "cases": cases,
                 "activities": activity_table(df),
                 "resources": resource_table(df),
                 "events_time": events_over_time(df, self.period),
-                "active_time": active_cases_over_time(df, self.period),
+                "active_time": active_cases_over_time(df, self.period, cases),
                 "attributes": attribute_columns(df),
             }
             self.succeeded.emit(self.request_id, result)

@@ -57,6 +57,7 @@ BPIC17-Analyzer/
 ├── modules/
 │   ├── __init__.py
 │   ├── importer.py
+│   ├── xes_fast.py
 │   ├── csv_import.py
 │   ├── csv_mapping_dialog.py
 │   ├── overview.py
@@ -68,6 +69,7 @@ BPIC17-Analyzer/
 │   ├── statistics.py
 │   ├── statistics_panel.py
 │   ├── variants.py
+│   ├── trace_index.py
 │   ├── exporter.py
 │   ├── exercise_11_7_ab.py
 │   ├── exercise_11_15_18.py
@@ -82,7 +84,13 @@ BPIC17-Analyzer/
 │   ├── soundness_report.py
 │   ├── model_quality.py
 │   ├── petri_net_viz.py
-│   └── petri_net_viewer.py
+│   ├── petri_net_viewer.py
+│   └── qt_workers.py
+├── docs/
+│   ├── laporan-testing.md
+│   └── panduan-testing-manual.md
+├── data_uji/
+│   └── buat_data_uji.py
 └── tests/
     ├── test_importer.py
     ├── test_csv_import.py
@@ -101,7 +109,11 @@ BPIC17-Analyzer/
     ├── test_soundness_report.py
     ├── test_model_quality.py
     ├── test_prom_features.py
-    └── test_petri_net_viz.py
+    ├── test_petri_net_viz.py
+    ├── test_xes_fast.py
+    ├── test_trace_index.py
+    ├── test_app_sync.py
+    └── test_qt_workers.py
 ```
 
 Keterangan:
@@ -109,6 +121,11 @@ Keterangan:
 - `requirements.txt`: Daftar *dependency* yang diperlukan.
 - `modules/`: Tempat penyimpanan modul analisis (impor, *filtering*, *process map*, *variants*, *discovery*, *soundness*, *model quality*, dan *exporter*).
 - `tests/`: Unit test untuk seluruh modul menggunakan *pytest*.
+- `docs/`: Laporan testing (hasil uji & waktu proses per fungsi) dan panduan testing manual.
+- `data_uji/`: Skrip pembuat dataset simulasi kecil untuk testing manual (`python data_uji/buat_data_uji.py`).
+- `modules/xes_fast.py`: Pembaca XES streaming (hasil sama dengan `pm4py.read_xes`, ±3x lebih cepat pada log besar).
+- `modules/trace_index.py`: Pengurutan trace per case berbasis kode integer untuk varian, statistik, dan filter.
+- `modules/qt_workers.py`: Penjaga referensi QThread agar aplikasi tidak tertutup saat permintaan beruntun.
 
 ## Fitur Utama
 
