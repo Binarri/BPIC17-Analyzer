@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modules.qt_workers import start_worker
 from modules.filter_stack import (
     ACTIVITY,
     CASE,
@@ -446,7 +447,7 @@ class FilterPanel(QWidget):
         self._worker = FilterStackWorker(self._request_id, self.raw_df, self.filters)
         self._worker.succeeded.connect(self._on_applied)
         self._worker.failed.connect(self._on_failed)
-        self._worker.start()
+        start_worker(self, self._worker)
 
     def _on_applied(self, request_id, result, steps):
         if request_id != self._request_id:

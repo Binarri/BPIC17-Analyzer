@@ -413,21 +413,20 @@ class MainWindow(QMainWindow):
         self.worker = None
         self.worker_alpha = None
         self.worker_inductive = None
-        self.worker_alpha_quality = None
-        self.worker_inductive_quality = None
-        self.thread_alpha_quality = None
-        self.thread_inductive_quality = None
         self.worker_rework = None
         self.case_data = None
         self.result_alpha = None
         self.result_inductive = None
         self.result_heuristics = None
         self.worker_heuristics = None
-        self.worker_heuristics_quality = None
-        self.thread_heuristics_quality = None
         self.result_rework = None
         self._case_groups = None
         self.sidebar_buttons = []
+        # Naik setiap kali log aktif berubah (impor / filter). Proses yang dimulai
+        # pada generasi lama hasilnya diabaikan agar tidak menimpa tampilan log baru.
+        self.log_generation = 0
+        self.job_generation = {}
+        self.variants_dirty = False
 
         self.build_interface()
 
@@ -699,6 +698,8 @@ class MainWindow(QMainWindow):
         self.page_breadcrumb.setText(f"Workspace / {title}")
         self.page_title.setText(title)
         self.page_desc.setText(desc)
+        if self.pages.currentWidget() is self.variants_page and self.variants_dirty:
+            self.load_variants()
 
     # ------------------------------------------------------------------
     # KOMPONEN BERSAMA
@@ -997,6 +998,7 @@ class MainWindow(QMainWindow):
         if df is None or not act:
             return
         self.run_rework_btn.setEnabled(False)
+        self.start_job("rework")
         self.worker_rework = ReworkAnalysisWorker(df, act)
         self.worker_rework.succeeded.connect(self.on_rework_succeeded)
         self.worker_rework.failed.connect(lambda m: QMessageBox.critical(self, "Gagal", m))
@@ -1004,6 +1006,8 @@ class MainWindow(QMainWindow):
         self.worker_rework.start()
 
     def on_rework_succeeded(self, result):
+        if not self.job_is_current("rework"):
+            return  # log aktif sudah berganti selama analisis berjalan
         self.result_rework = result
         self.metric_rework_cases.setText(f"{result['ex_1115']['total_cases']:,}")
         self.metric_rework_same_res.setText(f"{result['ex_1118']['total_cases']:,}")
@@ -1345,7 +1349,9 @@ class MainWindow(QMainWindow):
 
         self.case_label.setText(f"Total Cases: {imported['total_cases']:,}")
         self.event_label.setText(f"Total Events: {imported['total_events']:,}")
-        self.timestamp_label.setText(f"Invalid timestamps: {imported['invalid_timestamp_events']:,}")
+        self.timestamp_label.setText(
+            f"Event tanpa timestamp valid (dibuang): {imported['invalid_timestamp_events']:,}"
+        )
         optional = imported["available_optional"]
         self.optional_label.setText("Optional Attributes: " + (", ".join(optional) if optional else "None"))
 
@@ -1511,6 +1517,7 @@ class MainWindow(QMainWindow):
         if df is None:
             return
         self.run_alpha_button.setEnabled(False)
+        self.start_job("alpha")
         self.worker_alpha = AlphaSoundnessWorker(df)
         self.worker_alpha.succeeded.connect(self.on_alpha_succeeded)
         self.worker_alpha.failed.connect(lambda m: QMessageBox.critical(self, "Gagal", m))
@@ -1518,7 +1525,14 @@ class MainWindow(QMainWindow):
         self.worker_alpha.start()
 
     def on_alpha_succeeded(self, result):
+        if not self.job_is_current("alpha"):
+            self.alpha_status_label.setText(
+                "Hasil diabaikan karena log aktif berubah saat discovery berjalan; jalankan ulang."
+            )
+            return
         self.result_alpha = result
+        self.job_generation.pop("alpha_quality", None)  # kualitas model lama tidak berlaku lagi
+        self.alpha_status_label.setText(f"Alpha Miner selesai untuk log: {self.active_log_name()}")
         self.alpha_algorithm_value.setText(result["algorithm"])
         self.alpha_cases_value.setText(f"{result['total_cases']:,}")
         self.alpha_events_value.setText(f"{result['total_events']:,}")
@@ -1527,26 +1541,48 @@ class MainWindow(QMainWindow):
         self.alpha_time_value.setText(f"{result['discovery_time']:.4f} detik")
         self.alpha_soundness_value.setText(result["soundness"]["status"])
         self.alpha_diagnostics.setHtml(soundness_report_html(result["net"], result["soundness"], result["algorithm"]))
+        for metric in ("fitness", "precision", "generalization", "simplicity"):
+            getattr(self, f"alpha_{metric}_value").setText("-")
         self.alpha_quality_button.setEnabled(True)
         self.alpha_viewer.show_model(result)
         self.workspace_panel.add_model(result, "Alpha Miner", f"Log: {self.active_log_name()}")
 
-    def calculate_alpha_quality(self):
+    def start_quality_job(self, name, result, on_succeeded):
+        """Hitung empat dimensi kualitas model di thread terpisah."""
         df = self.get_active_dataframe()
-        if df is None or self.result_alpha is None:
+        if df is None or result is None:
             return
-        self.alpha_quality_button.setEnabled(False)
-        self.thread_alpha_quality = QThread(self)
-        self.worker_alpha_quality = ModelQualityWorker(df, self.result_alpha)
-        self.worker_alpha_quality.moveToThread(self.thread_alpha_quality)
-        self.thread_alpha_quality.started.connect(self.worker_alpha_quality.run)
-        self.worker_alpha_quality.succeeded.connect(self.on_alpha_quality_succeeded)
-        self.worker_alpha_quality.finished.connect(self.thread_alpha_quality.quit)
-        self.thread_alpha_quality.start()
+        button = getattr(self, f"{name}_quality_button")
+        button.setEnabled(False)
+        self.start_job(f"{name}_quality")
+        thread = QThread(self)
+        worker = ModelQualityWorker(df, result)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.succeeded.connect(on_succeeded)
+        worker.failed.connect(self.on_quality_failed)
+        worker.finished.connect(thread.quit)
+        # Referensi disimpan sampai thread selesai: worker yang dibuang saat
+        # masih berjalan akan menutup aplikasi (lihat modules/qt_workers.py).
+        job = (thread, worker)
+        self._quality_jobs = getattr(self, "_quality_jobs", set())
+        self._quality_jobs.add(job)
+        thread.finished.connect(lambda: self._quality_jobs.discard(job))
+        thread.finished.connect(
+            lambda: button.setEnabled(getattr(self, f"result_{name}") is not None)
+        )
+        thread.start()
+
+    def on_quality_failed(self, message):
+        QMessageBox.critical(self, "Perhitungan Kualitas Gagal", message)
+
+    def calculate_alpha_quality(self):
+        self.start_quality_job("alpha", self.result_alpha, self.on_alpha_quality_succeeded)
 
     def on_alpha_quality_succeeded(self, result):
-        if self.result_alpha is not None:
-            self.result_alpha["quality"] = result  # dipakai tabel perbandingan Workspace
+        if self.result_alpha is None or not self.job_is_current("alpha_quality"):
+            return  # model/log sudah berganti selama perhitungan
+        self.result_alpha["quality"] = result  # dipakai tabel perbandingan Workspace
         for k, lbl in [
             ("fitness", self.alpha_fitness_value),
             ("precision", self.alpha_precision_value),
@@ -1562,6 +1598,7 @@ class MainWindow(QMainWindow):
         if df is None:
             return
         self.run_inductive_button.setEnabled(False)
+        self.start_job("inductive")
         self.worker_inductive = InductiveSoundnessWorker(df, self.inductive_noise_spin.value())
         self.worker_inductive.succeeded.connect(self.on_inductive_succeeded)
         self.worker_inductive.failed.connect(lambda m: QMessageBox.critical(self, "Gagal", m))
@@ -1569,7 +1606,14 @@ class MainWindow(QMainWindow):
         self.worker_inductive.start()
 
     def on_inductive_succeeded(self, result):
+        if not self.job_is_current("inductive"):
+            self.inductive_status_label.setText(
+                "Hasil diabaikan karena log aktif berubah saat discovery berjalan; jalankan ulang."
+            )
+            return
         self.result_inductive = result
+        self.job_generation.pop("inductive_quality", None)  # kualitas model lama tidak berlaku lagi
+        self.inductive_status_label.setText(f"Inductive Miner selesai untuk log: {self.active_log_name()}")
         self.inductive_algorithm_value.setText(result["algorithm"])
         self.inductive_cases_value.setText(f"{result['total_cases']:,}")
         self.inductive_events_value.setText(f"{result['total_events']:,}")
@@ -1585,6 +1629,8 @@ class MainWindow(QMainWindow):
         )
         self.inductive_soundness_value.setText(result["soundness"]["status"])
         self.inductive_diagnostics.setHtml(soundness_report_html(result["net"], result["soundness"], result["algorithm"]))
+        for metric in ("fitness", "precision", "generalization", "simplicity"):
+            getattr(self, f"inductive_{metric}_value").setText("-")
         self.inductive_quality_button.setEnabled(True)
         self.inductive_viewer.show_model(result)
         self.workspace_panel.add_model(
@@ -1593,21 +1639,12 @@ class MainWindow(QMainWindow):
         )
 
     def calculate_inductive_quality(self):
-        df = self.get_active_dataframe()
-        if df is None or self.result_inductive is None:
-            return
-        self.inductive_quality_button.setEnabled(False)
-        self.thread_inductive_quality = QThread(self)
-        self.worker_inductive_quality = ModelQualityWorker(df, self.result_inductive)
-        self.worker_inductive_quality.moveToThread(self.thread_inductive_quality)
-        self.thread_inductive_quality.started.connect(self.worker_inductive_quality.run)
-        self.worker_inductive_quality.succeeded.connect(self.on_inductive_quality_succeeded)
-        self.worker_inductive_quality.finished.connect(self.thread_inductive_quality.quit)
-        self.thread_inductive_quality.start()
+        self.start_quality_job("inductive", self.result_inductive, self.on_inductive_quality_succeeded)
 
     def on_inductive_quality_succeeded(self, result):
-        if self.result_inductive is not None:
-            self.result_inductive["quality"] = result
+        if self.result_inductive is None or not self.job_is_current("inductive_quality"):
+            return  # model/log sudah berganti selama perhitungan
+        self.result_inductive["quality"] = result
         for k, lbl in [
             ("fitness", self.inductive_fitness_value),
             ("precision", self.inductive_precision_value),
@@ -1701,6 +1738,7 @@ class MainWindow(QMainWindow):
         params = {key: spin.value() for key, spin in self.heuristics_spins.items()}
         self.run_heuristics_button.setEnabled(False)
         self.heuristics_status_label.setText("Menjalankan Heuristics Miner dan memeriksa soundness...")
+        self.start_job("heuristics")
         self.worker_heuristics = HeuristicsSoundnessWorker(df, params)
         self.worker_heuristics.succeeded.connect(self.on_heuristics_succeeded)
         self.worker_heuristics.failed.connect(self.on_heuristics_failed)
@@ -1712,7 +1750,14 @@ class MainWindow(QMainWindow):
         QMessageBox.critical(self, "Gagal", message)
 
     def on_heuristics_succeeded(self, result):
+        if not self.job_is_current("heuristics"):
+            self.heuristics_status_label.setText(
+                "Hasil diabaikan karena log aktif berubah saat discovery berjalan; jalankan ulang."
+            )
+            return
         self.result_heuristics = result
+        self.job_generation.pop("heuristics_quality", None)  # kualitas model lama tidak berlaku lagi
+        self.heuristics_status_label.setText(f"Heuristics Miner selesai untuk log: {self.active_log_name()}")
         self.heuristics_algorithm_value.setText(result["algorithm"])
         self.heuristics_cases_value.setText(f"{result['total_cases']:,}")
         self.heuristics_events_value.setText(f"{result['total_events']:,}")
@@ -1720,7 +1765,6 @@ class MainWindow(QMainWindow):
         self.heuristics_pm4py_value.setText(result["pm4py_version"])
         self.heuristics_time_value.setText(f"{result['discovery_time']:.4f} detik")
         self.heuristics_soundness_value.setText(result["soundness"]["status"])
-        self.heuristics_status_label.setText("Heuristics Miner selesai.")
         self.heuristics_diagnostics.setHtml(
             soundness_report_html(result["net"], result["soundness"], result["algorithm"])
         )
@@ -1734,25 +1778,12 @@ class MainWindow(QMainWindow):
         )
 
     def calculate_heuristics_quality(self):
-        df = self.get_active_dataframe()
-        if df is None or self.result_heuristics is None:
-            return
-        self.heuristics_quality_button.setEnabled(False)
-        self.thread_heuristics_quality = QThread(self)
-        self.worker_heuristics_quality = ModelQualityWorker(df, self.result_heuristics)
-        self.worker_heuristics_quality.moveToThread(self.thread_heuristics_quality)
-        self.thread_heuristics_quality.started.connect(self.worker_heuristics_quality.run)
-        self.worker_heuristics_quality.succeeded.connect(self.on_heuristics_quality_succeeded)
-        self.worker_heuristics_quality.failed.connect(
-            lambda m: (QMessageBox.critical(self, "Gagal", m),
-                       self.heuristics_quality_button.setEnabled(True))
-        )
-        self.worker_heuristics_quality.finished.connect(self.thread_heuristics_quality.quit)
-        self.thread_heuristics_quality.start()
+        self.start_quality_job("heuristics", self.result_heuristics, self.on_heuristics_quality_succeeded)
 
     def on_heuristics_quality_succeeded(self, result):
-        if self.result_heuristics is not None:
-            self.result_heuristics["quality"] = result
+        if self.result_heuristics is None or not self.job_is_current("heuristics_quality"):
+            return  # model/log sudah berganti selama perhitungan
+        self.result_heuristics["quality"] = result
         for key, label in self.heuristics_quality_labels.items():
             value = result[key]["value"]
             label.setText(f"{value:.6f}" if value is not None else "N/A")
@@ -1797,8 +1828,60 @@ class MainWindow(QMainWindow):
     def on_active_log_changed(self):
         """Log aktif berubah (impor baru / filter): perbarui halaman yang mengikuti log aktif."""
         active = self.get_active_dataframe()
+        self.log_generation += 1
         self.process_map_panel.set_log(active)
         self.statistics_panel.set_log(active)
+        if active is not None:
+            suffix = " (terfilter)" if self.filtered_dataframe is not None else ""
+            self.side_cases.setText(f"Cases: {active[CASE_COLUMN].nunique():,}{suffix}")
+            self.side_events.setText(f"Events: {len(active):,}{suffix}")
+        self.reset_analysis_results()
+        # Variants dihitung ulang sekarang bila halamannya terbuka, atau saat dibuka nanti.
+        self.variants_table.setRowCount(0)
+        self.variants_dirty = active is not None
+        if self.variants_dirty and self.pages.currentWidget() is self.variants_page:
+            self.load_variants()
+
+    def reset_analysis_results(self):
+        """Bersihkan hasil discovery & rework milik log sebelumnya (model tetap ada di Workspace)."""
+        message = (
+            f"Log aktif: {self.active_log_name()}. Jalankan discovery untuk log ini "
+            "(model dari log sebelumnya tetap tersimpan di Workspace)."
+        )
+        self.result_alpha = None
+        self.result_inductive = None
+        self.result_heuristics = None
+        self.result_rework = None
+        for prefix, fields in (
+            ("alpha", ("algorithm", "cases", "events", "parameters", "pm4py", "time", "soundness",
+                       "fitness", "precision", "generalization", "simplicity")),
+            ("inductive", ("algorithm", "cases", "events", "parameters", "pm4py", "time",
+                           "soundness_time", "total_time", "soundness",
+                           "fitness", "precision", "generalization", "simplicity")),
+            ("heuristics", ("algorithm", "cases", "events", "parameters", "pm4py", "time", "soundness")),
+        ):
+            for field in fields:
+                getattr(self, f"{prefix}_{field}_value").setText("-")
+            getattr(self, f"{prefix}_diagnostics").clear()
+            getattr(self, f"{prefix}_quality_button").setEnabled(False)
+            getattr(self, f"{prefix}_viewer").clear()
+            getattr(self, f"{prefix}_status_label").setText(message)
+        for label in self.heuristics_quality_labels.values():
+            label.setText("-")
+
+        for card in (self.metric_rework_cases, self.metric_rework_same_res, self.metric_rework_total):
+            card.setText("-")
+        self.table_rework_cases.setRowCount(0)
+        self.table_rework_res.setRowCount(0)
+        self.export_rework_btn.setEnabled(False)
+
+    def start_job(self, name):
+        """Catat generasi log saat proses latar dimulai."""
+        self.job_generation[name] = self.log_generation
+
+    def job_is_current(self, name):
+        """True bila log aktif belum berubah sejak proses 'name' dimulai."""
+        return self.job_generation.get(name) == self.log_generation
 
     def create_variants_page(self):
         page = QWidget()

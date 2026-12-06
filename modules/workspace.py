@@ -240,7 +240,11 @@ ACTIONS = (
         params=(
             Param("timeout_per_variant", "Batas waktu per varian (detik)", "float",
                   10.0, 1.0, 300.0, 1.0),
-            Param("max_variants", "Maks. varian (0 = semua)", "int", 0, 0, 100000, 10),
+            # Default 100 varian terbanyak: "semua" pada model dengan banyak
+            # silent transition (mis. Inductive Miner di Sepsis, 846 varian)
+            # bisa berjalan lebih dari 15 menit.
+            Param("max_variants", "Maks. varian terbanyak (0 = semua, bisa sangat lama)", "int",
+                  100, 0, 100000, 10),
         ),
         description="Alignment optimal per varian: log move, model move, "
                     "dan aktivitas yang paling sering menyimpang.",

@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modules.qt_workers import start_worker
 from modules.statistics import (
     active_cases_over_time,
     activity_table,
@@ -239,7 +240,7 @@ class StatisticsPanel(QWidget):
         self._worker = StatisticsWorker(self._request_id, self.dataframe, self.period_combo.currentData())
         self._worker.succeeded.connect(self._on_done)
         self._worker.failed.connect(self._on_failed)
-        self._worker.start()
+        start_worker(self, self._worker)
 
     def _on_failed(self, request_id, message):
         if request_id == self._request_id:

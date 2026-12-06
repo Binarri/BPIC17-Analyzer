@@ -86,6 +86,16 @@ def import_xes(file_path):
             "Semua timestamp tidak valid atau kosong."
         )
 
+    # Event tanpa timestamp tidak dapat diurutkan dan ditolak PM4Py
+    # (discovery / process map gagal), jadi dibuang seperti pada impor CSV.
+    # Jumlahnya tetap dilaporkan lewat 'invalid_timestamp_events'.
+    if invalid_timestamps:
+        df = df[df["time:timestamp"].notna()].reset_index(drop=True)
+
+    # Case ID selalu teks agar konsisten dengan impor CSV dan PM4Py.
+    if not pd.api.types.is_string_dtype(df["case:concept:name"]):
+        df["case:concept:name"] = df["case:concept:name"].astype(str)
+
     print(
         f"[PERFORMANCE] Validation: "
         f"{perf_counter() - t0:.2f} detik"

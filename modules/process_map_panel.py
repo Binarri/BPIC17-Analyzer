@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modules.qt_workers import start_worker
 from modules.petri_net_viewer import ZOOM_STEP, ZoomableGraphicsView
 from modules.process_map import METRICS, build_process_map, render_process_map_svg
 
@@ -177,7 +178,7 @@ class ProcessMapPanel(QWidget):
         )
         self._worker.succeeded.connect(self._on_rendered)
         self._worker.failed.connect(self._on_failed)
-        self._worker.start()
+        start_worker(self, self._worker)
 
     def _on_rendered(self, request_id, process_map, svg):
         if request_id != self._request_id:

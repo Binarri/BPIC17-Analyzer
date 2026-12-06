@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modules.qt_workers import start_worker
 from modules.pnml_io import export_pnml, import_pnml
 from modules.petri_net_viewer import PetriNetViewer
 from modules.soundness_report import soundness_report_html
@@ -229,6 +230,12 @@ class ConformanceView(QWidget):
                 f"Varian ter-align: {result['variants_aligned']:,} dari {result['variants_in_log']:,}"
                 f" (timeout: {result['variants_timeout']:,})",
             ]
+            if result["variants_aligned"] < result["variants_in_log"]:
+                coverage = result["aligned_cases"] / result["total_cases"] * 100 if result["total_cases"] else 0
+                lines.append(
+                    f"Hanya varian terbanyak yang di-align: mencakup {result['aligned_cases']:,} dari "
+                    f"{result['total_cases']:,} case ({coverage:.1f}%). Isi 'Maks. varian' = 0 untuk semua varian."
+                )
             if result.get("stopped"):
                 lines.append("<span style='color:#C53030'>Proses dihentikan sebelum selesai.</span>")
             activity = result["activity_moves"].rename(columns={
@@ -670,7 +677,7 @@ class WorkspacePanel(QWidget):
         self.worker.succeeded.connect(lambda outputs, i=inputs: self._on_action_done(outputs, i))
         self.worker.failed.connect(self._on_action_failed)
         self.worker.finished.connect(self._on_worker_finished)
-        self.worker.start()
+        start_worker(self, self.worker)
 
     def _stop_action(self):
         if self.worker is not None:

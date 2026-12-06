@@ -75,6 +75,32 @@ def test_importer_mendeteksi_timestamp_tidak_valid(tmp_path, monkeypatch):
         importer.import_xes(file_path)
 
 
+def test_importer_membuang_event_tanpa_timestamp(tmp_path, monkeypatch):
+    # Regresi: event ber-timestamp kosong dulu ikut masuk dan membuat
+    # process map serta miner PM4Py gagal ("timestamp column should not
+    # contain any empty value").
+    file_path = tmp_path / "sample.xes"
+    file_path.write_text("dummy")
+    df = valid_df()
+    df["time:timestamp"] = [pd.Timestamp("2026-01-01", tz="UTC"), None, "bukan tanggal"]
+    monkeypatch.setattr(importer.pm4py, "read_xes", lambda *a, **k: df)
+    result = importer.import_xes(file_path)
+    assert result["invalid_timestamp_events"] == 2
+    assert result["total_events"] == 1
+    assert result["total_cases"] == 1
+    assert result["dataframe"]["time:timestamp"].notna().all()
+
+
+def test_importer_case_id_selalu_teks(tmp_path, monkeypatch):
+    file_path = tmp_path / "sample.xes"
+    file_path.write_text("dummy")
+    df = valid_df()
+    df["case:concept:name"] = [1, 1, 2]
+    monkeypatch.setattr(importer.pm4py, "read_xes", lambda *a, **k: df)
+    result = importer.import_xes(file_path)
+    assert result["dataframe"]["case:concept:name"].tolist() == ["1", "1", "2"]
+
+
 def test_importer_tetap_menerima_atribut_opsional_tidak_tersedia(tmp_path, monkeypatch):
     file_path = tmp_path / "sample.xes"
     file_path.write_text("dummy")

@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modules.qt_workers import start_worker
 from modules.petri_net_viz import export_petri_net, render_petri_net
 
 ZOOM_STEP = 1.25
@@ -220,7 +221,7 @@ class PetriNetViewer(QFrame):
         )
         self._worker.succeeded.connect(self._on_rendered)
         self._worker.failed.connect(self._on_render_failed)
-        self._worker.start()
+        start_worker(self, self._worker)
 
     def _on_rendered(self, request_id, rendered):
         if request_id != self._request_id or self._model is None:
