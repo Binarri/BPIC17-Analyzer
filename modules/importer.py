@@ -4,7 +4,6 @@ from time import perf_counter
 import pandas as pd
 import pm4py
 
-
 REQUIRED_COLUMNS = [
     "case:concept:name",
     "concept:name",
@@ -15,7 +14,6 @@ OPTIONAL_COLUMNS = [
     "lifecycle:transition",
     "org:resource",
 ]
-
 
 def _read_xes(path):
     try:
@@ -28,22 +26,17 @@ def _read_xes(path):
         pass
     return pm4py.read_xes(str(path), return_legacy_log_object=False)
 
-
 def import_xes(file_path):
     path = Path(file_path)
 
     if not path.is_file():
         raise FileNotFoundError(f"File tidak ditemukan: {path}")
 
-    # .xes atau .xes.gz (format unduhan 4TU) dibaca langsung oleh PM4Py.
     if not path.name.lower().endswith((".xes", ".xes.gz")):
         raise ValueError("File harus berformat .xes atau .xes.gz.")
 
     started = perf_counter()
 
-    # 1. Membaca XES. Parser streaming (modules.xes_fast) menghasilkan DataFrame
-    #    yang identik dengan pm4py.read_xes tetapi ±3x lebih cepat pada log besar;
-    #    bila gagal (XES tidak lazim / rusak) dipakai pm4py.read_xes seperti semula.
     df = _read_xes(path)
 
     print(
@@ -54,7 +47,6 @@ def import_xes(file_path):
     if df.empty:
         raise ValueError("Event log tidak memiliki event.")
 
-    # 2. Memeriksa atribut wajib
     missing = [
         col for col in REQUIRED_COLUMNS
         if col not in df.columns
@@ -66,7 +58,6 @@ def import_xes(file_path):
             + ", ".join(missing)
         )
 
-    # 3. Memvalidasi Case ID dan Activity
     for col in ["case:concept:name", "concept:name"]:
         empty_values = (
             df[col].isna()
@@ -79,7 +70,6 @@ def import_xes(file_path):
                 f"{int(empty_values.sum()):,} nilai kosong."
             )
 
-    # 4. Mengonversi timestamp
     t0 = perf_counter()
 
     df["time:timestamp"] = pd.to_datetime(
@@ -97,13 +87,8 @@ def import_xes(file_path):
             "Semua timestamp tidak valid atau kosong."
         )
 
-    # Event tanpa timestamp tidak dapat diurutkan dan ditolak PM4Py
-    # (discovery / process map gagal), jadi dibuang seperti pada impor CSV.
-    # Jumlahnya tetap dilaporkan lewat 'invalid_timestamp_events'.
-    if invalid_timestamps:
         df = df[df["time:timestamp"].notna()].reset_index(drop=True)
 
-    # Case ID selalu teks agar konsisten dengan impor CSV dan PM4Py.
     if not pd.api.types.is_string_dtype(df["case:concept:name"]):
         df["case:concept:name"] = df["case:concept:name"].astype(str)
 
@@ -112,13 +97,11 @@ def import_xes(file_path):
         f"{perf_counter() - t0:.2f} detik"
     )
 
-    # 5. Mendeteksi atribut opsional
     optional = [
         col for col in OPTIONAL_COLUMNS
         if col in df.columns
     ]
 
-    # 6. Membuat hasil import
     result = {
         "event_log": None,
         "dataframe": df,
