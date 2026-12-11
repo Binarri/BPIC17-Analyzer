@@ -13,13 +13,11 @@ CASE_COLUMN = "case:concept:name"
 TIMESTAMP_COLUMN = "time:timestamp"
 SECONDS_PER_DAY = 86400
 
-
 def count_unique_cases(dataframe):
     """11.7 A: jumlah case unik pada seluruh log."""
     if dataframe.empty:
         raise ValueError("Event log tidak memiliki event.")
     return int(dataframe[CASE_COLUMN].nunique())
-
 
 def calculate_case_durations(dataframe):
     """
@@ -49,7 +47,6 @@ def calculate_case_durations(dataframe):
     )
     return grouped
 
-
 def summarize_cases(durations, case_ids=None):
     """
     Ringkasan jumlah case dan rata-rata cycle time (hari) dari tabel durasi
@@ -68,7 +65,6 @@ def summarize_cases(durations, case_ids=None):
         "average_cycle_time_days": float(valid.mean()) if not valid.empty else None,
         "case_durations": subset,
     }
-
 
 def calculate_average_cycle_time(dataframe):
     """11.7 B: rata-rata cycle time seluruh case (hari)."""
