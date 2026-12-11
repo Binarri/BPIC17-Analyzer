@@ -36,10 +36,8 @@ GRAPHVIZ_INSTALL_HINT = (
     "Unduhan lain: https://graphviz.org/download/"
 )
 
-
 class GraphvizNotFoundError(RuntimeError):
     """Graphviz belum terpasang atau tidak dapat ditemukan."""
-
 
 def _candidate_graphviz_dirs():
     dirs = []
@@ -49,7 +47,6 @@ def _candidate_graphviz_dirs():
             dirs.append(Path(base) / "Graphviz" / "bin")
             dirs.append(Path(base) / "Programs" / "Graphviz" / "bin")
     return dirs
-
 
 def ensure_graphviz():
     """
@@ -68,13 +65,11 @@ def ensure_graphviz():
 
     raise GraphvizNotFoundError(GRAPHVIZ_INSTALL_HINT)
 
-
 def _validate_model(net, initial_marking, final_marking):
     if net is None:
         raise ValueError("Petri net belum tersedia. Jalankan discovery terlebih dahulu.")
     if initial_marking is None or final_marking is None:
         raise ValueError("Initial marking atau final marking belum tersedia.")
-
 
 def describe_marking(marking):
     """Marking sebagai teks, misalnya 'source (1 token)'. Kosong -> '(kosong)'."""
@@ -84,7 +79,6 @@ def describe_marking(marking):
     for place, tokens in sorted(marking.items(), key=lambda item: str(item[0].name)):
         parts.append(f"{place.name} ({tokens} token)")
     return ", ".join(parts)
-
 
 def model_summary(net, initial_marking, final_marking):
     """Jumlah elemen model yang digambar, untuk ditampilkan di GUI dan laporan."""
@@ -100,9 +94,7 @@ def model_summary(net, initial_marking, final_marking):
         "final_marking": describe_marking(final_marking),
     }
 
-
 def _build_gviz(net, initial_marking, final_marking, fmt, rankdir):
-    # Kunci parameter sesuai pm4py.visualization.petri_net.variants.wo_decoration.Parameters
     parameters = {"format": fmt, "set_rankdir": rankdir}
     return pn_visualizer.apply(
         net,
@@ -111,7 +103,6 @@ def _build_gviz(net, initial_marking, final_marking, fmt, rankdir):
         variant=pn_visualizer.Variants.WO_DECORATION,
         parameters=parameters,
     )
-
 
 def render_petri_net(net, initial_marking, final_marking, fmt="svg", rankdir=DEFAULT_RANKDIR):
     """
@@ -145,7 +136,6 @@ def render_petri_net(net, initial_marking, final_marking, fmt="svg", rankdir=DEF
         "render_time": perf_counter() - started,
         "summary": model_summary(net, initial_marking, final_marking),
     }
-
 
 def export_petri_net(net, initial_marking, final_marking, file_path, rankdir=DEFAULT_RANKDIR):
     """Simpan visualisasi ke file .svg atau .png (format dari ekstensi file)."""
