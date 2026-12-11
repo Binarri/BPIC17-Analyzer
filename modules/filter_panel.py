@@ -64,13 +64,11 @@ ATTRIBUTE_MODES = [
     ("forbidden", "Buang case yang memuat nilai terpilih"),
 ]
 
-
 def _multi_list(height=170):
     widget = QListWidget()
     widget.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
     widget.setMinimumHeight(height)
     return widget
-
 
 def _fill_counts(widget, counts):
     """Isi QListWidget dengan 'nilai (n)' dan simpan nilai asli di data item."""
@@ -80,17 +78,14 @@ def _fill_counts(widget, counts):
         item.setData(256, str(value))  # Qt.UserRole
         widget.addItem(item)
 
-
 def _selected_values(widget):
     return [item.data(256) for item in widget.selectedItems()]
-
 
 def _combo(options):
     combo = QComboBox()
     for key, label in options:
         combo.addItem(label, key)
     return combo
-
 
 class FilterStackWorker(QThread):
     succeeded = Signal(int, object, object)
@@ -106,7 +101,6 @@ class FilterStackWorker(QThread):
             self.succeeded.emit(self.request_id, result, steps)
         except Exception as error:
             self.failed.emit(self.request_id, f"{type(error).__name__}: {error}")
-
 
 class FilterPanel(QWidget):
     """Emits filters_applied(df_or_None, steps). None berarti tidak ada filter (log asli)."""
@@ -126,7 +120,6 @@ class FilterPanel(QWidget):
         root.setContentsMargins(18, 16, 18, 16)
         root.setSpacing(14)
 
-        # ---------------- kiri: editor filter ----------------
         editor = QFrame()
         editor.setObjectName("panel")
         e_layout = QVBoxLayout(editor)
@@ -152,7 +145,6 @@ class FilterPanel(QWidget):
         e_layout.addWidget(self.add_button)
         root.addWidget(editor, 3)
 
-        # ---------------- kanan: tumpukan ----------------
         stack_panel = QFrame()
         stack_panel.setObjectName("panel")
         s_layout = QVBoxLayout(stack_panel)
@@ -181,9 +173,6 @@ class FilterPanel(QWidget):
 
         self.setEnabled(False)
 
-    # ------------------------------------------------------------------
-    # Editor builders
-    # ------------------------------------------------------------------
     def _build_timeframe(self):
         w = QWidget()
         form = QFormLayout(w)
@@ -286,9 +275,6 @@ class FilterPanel(QWidget):
         form.addRow("Aksi:", self.fo_keep)
         return w
 
-    # ------------------------------------------------------------------
-    # Data & options
-    # ------------------------------------------------------------------
     def set_log(self, dataframe):
         """Dipanggil saat event log baru diimpor: tumpukan dikosongkan."""
         self.raw_df = dataframe
@@ -379,9 +365,6 @@ class FilterPanel(QWidget):
         if self.type_combo.currentData() == "variation":
             self._refresh_variants()
 
-    # ------------------------------------------------------------------
-    # Stack operations
-    # ------------------------------------------------------------------
     def current_spec(self):
         kind = self.type_combo.currentData()
         if kind == "timeframe":
