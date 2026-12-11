@@ -12,7 +12,6 @@ from multiprocessing import get_context
 from time import monotonic
 import pm4py
 
-
 def _extract_diagnostic_messages(diagnostics):
     if diagnostics is None:
         return []
@@ -35,7 +34,6 @@ def _extract_diagnostic_messages(diagnostics):
         return [str(item) for item in diagnostics]
 
     return [str(diagnostics)]
-
 
 def _soundness_child(connection, net, initial_marking, final_marking):
     try:
@@ -67,7 +65,6 @@ def _soundness_child(connection, net, initial_marking, final_marking):
     finally:
         connection.close()
 
-
 def _interruption_requested():
     """True bila thread Qt yang menjalankan fungsi ini diminta berhenti."""
     qt_core = sys.modules.get("PySide6.QtCore")
@@ -77,7 +74,6 @@ def _interruption_requested():
         return bool(qt_core.QThread.currentThread().isInterruptionRequested())
     except Exception:
         return False
-
 
 def _wait_for_result(connection, timeout):
     """
@@ -94,7 +90,6 @@ def _wait_for_result(connection, timeout):
             return "interrupted"
         if deadline is not None and monotonic() >= deadline:
             return False
-
 
 def check_soundness(
     net,
