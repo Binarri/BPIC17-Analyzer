@@ -33,10 +33,6 @@ ACTIVITY_KEY = "concept:name"
 SKIP = ">>"
 DEFAULT_ALIGNMENT_TIMEOUT = 10.0  # detik per varian
 
-
-# ----------------------------------------------------------------------
-# Persiapan varian
-# ----------------------------------------------------------------------
 def case_variants(dataframe):
     """
     Mengembalikan (variants, case_table):
@@ -50,7 +46,6 @@ def case_variants(dataframe):
         if column not in dataframe.columns:
             raise ValueError(f"Atribut wajib tidak ditemukan: {column}")
 
-    # Sama dengan groupby(sort=False).agg(tuple), tetapi tanpa fungsi Python per case.
     codes, uniques = pd.factorize(dataframe[CASE_KEY], sort=False)
     order = np.argsort(codes, kind="stable")
     sorted_codes = codes[order]
@@ -81,7 +76,6 @@ def case_variants(dataframe):
     )
     return variants, case_table
 
-
 def _variant_log(traces):
     log = EventLog()
     for index, activities in enumerate(traces):
@@ -93,29 +87,21 @@ def _variant_log(traces):
         log.append(trace)
     return log
 
-
 def _check_model(net, initial_marking, final_marking):
     if net is None:
         raise ValueError("Petri net belum tersedia.")
     if not initial_marking or not final_marking:
         raise ValueError("Initial marking atau final marking belum tersedia.")
 
-
 def model_activities(net):
     return {t.label for t in net.transitions if t.label is not None}
 
-
-# ----------------------------------------------------------------------
-# Token-based replay
-# ----------------------------------------------------------------------
 def token_based_replay(dataframe, net, initial_marking, final_marking):
     """Token-based replay per varian, dipetakan ke case."""
     _check_model(net, initial_marking, final_marking)
     started = perf_counter()
     variants, case_table = case_variants(dataframe)
 
-    # fast_replay: cache enabled_transitions per marking (hasil identik,
-    # ±1,8x lebih cepat pada BPIC17; lihat modules.model_quality).
     from modules.model_quality import fast_replay
 
     with fast_replay():
@@ -127,8 +113,6 @@ def token_based_replay(dataframe, net, initial_marking, final_marking):
     rows = []
     problems = Counter()
     for (_, variant), result in zip(variants.iterrows(), replayed):
-        # Catatan: TBR PM4Py melewati event yang aktivitasnya tidak ada di model
-        # (trace tetap bisa dianggap fit). Aktivitas tersebut dicatat terpisah.
         outside = sorted(set(variant["trace"]) - known)
         labels = sorted(
             {t.label for t in result.get("transitions_with_problems", []) if t.label}
@@ -192,23 +176,17 @@ def token_based_replay(dataframe, net, initial_marking, final_marking):
         "elapsed": perf_counter() - started,
     }
 
-
-# ----------------------------------------------------------------------
-# Alignments
-# ----------------------------------------------------------------------
 def _alignment_parameters(timeout):
     from pm4py.algo.conformance.alignments.petri_net.variants import state_equation_a_star
 
     params = state_equation_a_star.Parameters
     return {params.PARAM_MAX_ALIGN_TIME_TRACE: float(timeout)}
 
-
 def _align_variant(trace, net, initial_marking, final_marking, parameters):
     from pm4py.algo.conformance.alignments.petri_net import algorithm as alignments
 
     log = _variant_log([trace])
     return alignments.apply(log, net, initial_marking, final_marking, parameters=parameters)[0]
-
 
 def alignments(dataframe, net, initial_marking, final_marking,
                timeout_per_variant=DEFAULT_ALIGNMENT_TIMEOUT, max_variants=None,
@@ -231,7 +209,7 @@ def alignments(dataframe, net, initial_marking, final_marking,
     parameters = _alignment_parameters(timeout_per_variant)
 
     rows = []
-    moves = {}  # activity -> Counter(sync, log, model)
+    moves = {}  
     total = len(variants)
     stopped = False
     for done, (_, variant) in enumerate(variants.iterrows(), start=1):
@@ -294,8 +272,6 @@ def alignments(dataframe, net, initial_marking, final_marking,
         if aligned_cases else None
     )
 
-    # Log fitness gaya PM4Py (fitness_alignments): 1 - total biaya / total
-    # biaya terburuk (best worst cost), dibobot jumlah case per varian.
     with_bwc = aligned.dropna(subset=["bwc"])
     total_bwc = float((with_bwc["bwc"] * with_bwc["cases"]).sum())
     total_cost = float((with_bwc["cost"] * with_bwc["cases"]).sum())
