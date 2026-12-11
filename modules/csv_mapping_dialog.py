@@ -38,7 +38,6 @@ ROLE_LABELS = {
 }
 SEPARATORS = [("Otomatis", None), ("Koma ( , )", ","), ("Titik koma ( ; )", ";"), ("Tab", "\t"), ("Pipa ( | )", "|")]
 
-
 class CsvMappingDialog(QDialog):
     def __init__(self, file_path, parent=None):
         super().__init__(parent)
@@ -104,7 +103,6 @@ class CsvMappingDialog(QDialog):
 
         self.load_preview()
 
-    # ------------------------------------------------------------------
     def load_preview(self):
         chosen_sep = SEPARATORS[self.sep_combo.currentIndex()][1]
         try:
