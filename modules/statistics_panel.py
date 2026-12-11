@@ -41,7 +41,6 @@ from modules.statistics import (
 PERIODS = [("D", "Harian"), ("W", "Mingguan"), ("M", "Bulanan")]
 DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
-
 class SortItem(QTableWidgetItem):
     """Item tabel yang diurutkan berdasarkan nilai aslinya (angka/tanggal), bukan teks."""
 
@@ -55,14 +54,11 @@ class SortItem(QTableWidgetItem):
         except TypeError:
             return str(self.sort_value) < str(other.sort_value)
 
-
 def _fmt_dt(value):
     return value.strftime(DATETIME_FORMAT) if pd.notna(value) else "-"
 
-
 def _fmt_days(value):
     return f"{value:,.2f} hari" if value is not None and pd.notna(value) else "-"
-
 
 class StatisticsWorker(QThread):
     succeeded = Signal(int, object)
@@ -89,7 +85,6 @@ class StatisticsWorker(QThread):
         except Exception as error:
             self.failed.emit(self.request_id, f"{type(error).__name__}: {error}")
 
-
 def _table(headers):
     table = QTableWidget(0, len(headers))
     table.setHorizontalHeaderLabels(headers)
@@ -102,7 +97,6 @@ def _table(headers):
     table.horizontalHeader().setStretchLastSection(True)
     return table
 
-
 def _fill(table, rows):
     """rows: list of list of (text, sort_value)."""
     table.setSortingEnabled(False)
@@ -114,7 +108,6 @@ def _fill(table, rows):
     table.setUpdatesEnabled(True)
     table.setSortingEnabled(True)
     table.resizeColumnsToContents()
-
 
 class StatisticsPanel(QWidget):
     case_requested = Signal(str)
@@ -151,7 +144,6 @@ class StatisticsPanel(QWidget):
         self.tabs.addTab(self._build_attributes(), "Attributes")
         root.addWidget(self.tabs, 1)
 
-    # ------------------------------------------------------------------
     def _build_overview(self):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -228,7 +220,6 @@ class StatisticsPanel(QWidget):
         layout.addWidget(self.attr_table, 1)
         return page
 
-    # ------------------------------------------------------------------
     def set_log(self, dataframe):
         self.dataframe = dataframe
         self.refresh()
