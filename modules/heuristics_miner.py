@@ -29,13 +29,11 @@ DEFAULT_PARAMETERS = {
     "loop_two_threshold": 0.5,
 }
 
-
 def _validate_threshold(name, value):
     value = float(value)
     if not 0.0 <= value <= 1.0:
         raise ValueError(f"{name} harus di antara 0 dan 1 (diberikan {value}).")
     return value
-
 
 def discover_heuristics(dataframe, dependency_threshold=0.5, and_threshold=0.65,
                         loop_two_threshold=0.5):
@@ -53,7 +51,6 @@ def discover_heuristics(dataframe, dependency_threshold=0.5, and_threshold=0.65,
     }
 
     started = perf_counter()
-    # Salinan dangkal: PM4Py menambahkan kolom 'start_timestamp' ke input.
     net, initial_marking, final_marking = pm4py.discover_petri_net_heuristics(
         dataframe.copy(deep=False), **parameters
     )
@@ -70,7 +67,6 @@ def discover_heuristics(dataframe, dependency_threshold=0.5, and_threshold=0.65,
         "pm4py_version": importlib.metadata.version("pm4py"),
         "discovery_time": discovery_time,
     }
-
 
 def describe_parameters(parameters):
     return ", ".join(f"{k} = {v:g}" for k, v in parameters.items())
