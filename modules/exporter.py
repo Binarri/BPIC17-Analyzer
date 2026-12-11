@@ -26,7 +26,6 @@ _EXTENSIONS = (
     ("Lifecycle", "lifecycle", "http://www.xes-standard.org/lifecycle.xesext"),
 )
 
-
 def _escape(values):
     """Escape karakter khusus XML pada Series teks (hanya bila ada)."""
     for char, entity in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ('"', "&quot;")):
@@ -34,11 +33,9 @@ def _escape(values):
             values = values.str.replace(char, entity, regex=False)
     return values
 
-
 def _is_bool_column(series):
     non_null = series.dropna()
     return len(non_null) > 0 and non_null.map(type).isin([bool, np.bool_]).all()
-
 
 def _xes_values(series):
     """(tag XES, Series teks nilai, mask null) untuk satu kolom."""
@@ -56,7 +53,6 @@ def _xes_values(series):
         return "float", series.astype(str).astype("object"), null
     return "string", _escape(series.astype(str)).astype("object"), null
 
-
 def _attribute_lines(frame, indent):
     """Series: per baris, gabungan elemen atribut XES (atribut kosong dilewati)."""
     lines = pd.Series("", index=frame.index, dtype="object")
@@ -67,7 +63,6 @@ def _attribute_lines(frame, indent):
         element[null] = ""
         lines = lines + element
     return lines
-
 
 def write_xes_dataframe(dataframe, file_path, chunk_events=100_000):
     """Tulis DataFrame event log (gaya PM4Py) ke berkas .xes."""
@@ -87,7 +82,6 @@ def write_xes_dataframe(dataframe, file_path, chunk_events=100_000):
             handle.write(f'\t<extension name="{name}" prefix="{prefix}" uri="{uri}" />\n')
         handle.write('\t<classifier name="Activity" keys="concept:name" />\n')
 
-        # Diproses per potongan case (±chunk_events event) agar memori tetap kecil.
         first_case = 0
         while first_case < len(starts):
             last_case = int(np.searchsorted(ends, ends[first_case] - 1 + chunk_events, side="right"))
@@ -109,12 +103,10 @@ def write_xes_dataframe(dataframe, file_path, chunk_events=100_000):
         handle.write("</log>\n")
     return path
 
-
 def export_filtered_xes(dataframe, file_path):
     if dataframe is None or dataframe.empty:
         raise ValueError("Tidak ada data untuk diekspor.")
     return write_xes_dataframe(dataframe, file_path)
-
 
 def export_filtered_csv(dataframe, file_path):
     if dataframe is None or dataframe.empty:
