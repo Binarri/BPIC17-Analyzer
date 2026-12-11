@@ -35,7 +35,6 @@ from modules.process_map import METRICS, build_process_map, render_process_map_s
 
 RENDER_DELAY_MS = 350
 
-
 class ProcessMapWorker(QThread):
     succeeded = Signal(int, object, object)
     failed = Signal(int, str)
@@ -53,7 +52,6 @@ class ProcessMapWorker(QThread):
         except Exception as error:
             self.failed.emit(request_id, f"{type(error).__name__}: {error}")
 
-
 def _slider(value):
     slider = QSlider(Qt.Orientation.Horizontal)
     slider.setRange(0, 100)
@@ -61,7 +59,6 @@ def _slider(value):
     slider.setTickInterval(10)
     slider.setTickPosition(QSlider.TickPosition.TicksBelow)
     return slider
-
 
 class ProcessMapPanel(QWidget):
     def __init__(self, parent=None):
@@ -141,7 +138,6 @@ class ProcessMapPanel(QWidget):
         self._update_slider_labels()
         self._set_enabled(False)
 
-    # ------------------------------------------------------------------
     def _set_enabled(self, enabled):
         for w in (self.metric_combo, self.act_slider, self.path_slider):
             w.setEnabled(self.dataframe is not None)
