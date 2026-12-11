@@ -35,7 +35,6 @@ ROLE_TARGET = {
     "lifecycle": LIFECYCLE_KEY,
 }
 
-# Kata kunci untuk menebak peran kolom dari namanya (urut prioritas).
 ROLE_HINTS = {
     "case": ("case:concept:name", "case id", "caseid", "case_id", "case", "kasus", "trace", "id"),
     "activity": ("concept:name", "activity", "aktivitas", "kegiatan", "event", "task", "tugas",
@@ -47,7 +46,6 @@ ROLE_HINTS = {
     "lifecycle": ("lifecycle:transition", "lifecycle", "transition", "status"),
 }
 
-
 def detect_separator(file_path, sample_size=20000):
     """Tebak pemisah kolom (koma, titik koma, tab, pipa) dari awal berkas."""
     with open(file_path, "r", encoding="utf-8-sig", errors="replace") as handle:
@@ -56,7 +54,6 @@ def detect_separator(file_path, sample_size=20000):
         return csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
     except csv.Error:
         return ","
-
 
 def read_csv_file(file_path, separator=None, nrows=None):
     """Baca CSV sebagai teks (semua kolom str) agar tidak ada konversi tak sengaja."""
@@ -72,7 +69,6 @@ def read_csv_file(file_path, separator=None, nrows=None):
     )
     df.columns = [str(c).strip() for c in df.columns]
     return df, sep
-
 
 def guess_mapping(columns):
     """
@@ -95,7 +91,6 @@ def guess_mapping(columns):
             used.add(chosen)
     return mapping
 
-
 def _validate_mapping(df, mapping):
     missing = [r for r in REQUIRED_ROLES if not mapping.get(r)]
     if missing:
@@ -107,7 +102,6 @@ def _validate_mapping(df, mapping):
     unknown = [c for c in chosen if c not in df.columns]
     if unknown:
         raise ValueError("Kolom tidak ditemukan di CSV: " + ", ".join(unknown))
-
 
 def build_event_log(df, mapping, timestamp_format=None, dayfirst=False, file_name="csv"):
     """
@@ -153,7 +147,6 @@ def build_event_log(df, mapping, timestamp_format=None, dayfirst=False, file_nam
             f"contoh nilai: {sample}"
         )
 
-    # PM4Py memformat DataFrame menjadi event log (sorting stabil per case).
     data = pm4py.format_dataframe(
         data, case_id=CASE_KEY, activity_key=ACTIVITY_KEY, timestamp_key=TIMESTAMP_KEY,
     )
@@ -175,7 +168,6 @@ def build_event_log(df, mapping, timestamp_format=None, dayfirst=False, file_nam
         "column_mapping": {r: mapping.get(r) for r in ROLES},
         "load_time": perf_counter() - started,
     }
-
 
 def import_csv(file_path, mapping, separator=None, timestamp_format=None, dayfirst=False):
     """Baca CSV dari disk lalu bangun event log sesuai pemetaan kolom."""
