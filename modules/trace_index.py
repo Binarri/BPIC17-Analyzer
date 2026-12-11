@@ -17,7 +17,6 @@ CASE = "case:concept:name"
 ACTIVITY = "concept:name"
 TIMESTAMP = "time:timestamp"
 
-
 def case_order(df):
     """
     Posisi baris df terurut per case (case id naik) lalu timestamp, stabil.
@@ -44,7 +43,6 @@ def case_order(df):
     case_values = uniques[sorted_codes[starts]] if len(order) else uniques[:0]
     return order, case_values, starts, ends
 
-
 def case_traces(df, separator):
     """Series: case (terurut) -> string trace aktivitas yang digabung separator."""
     if df.empty:
@@ -54,7 +52,6 @@ def case_traces(df, separator):
     join = separator.join
     traces = [join(activities[s:e]) for s, e in zip(starts.tolist(), ends.tolist())]
     return pd.Series(traces, index=pd.Index(case_values, name=CASE), name=ACTIVITY)
-
 
 def case_durations_days(df):
     """Series: case (terurut) -> durasi (hari) = timestamp maks - min."""
