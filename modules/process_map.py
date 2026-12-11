@@ -37,7 +37,6 @@ METRICS = {
 }
 PERFORMANCE_METRICS = ("mean", "median", "sum", "max")
 
-
 def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
     """
     Menghasilkan gambar DFG statis (PNG) dari DataFrame event log.
@@ -53,7 +52,6 @@ def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
     if dataframe is None or dataframe.empty:
         raise ValueError("Event log kosong, tidak dapat membuat Process Map.")
 
-    # Salinan dangkal: PM4Py menambahkan kolom 'start_timestamp' ke input.
     dataframe = dataframe.copy(deep=False)
     if mode == "performance":
         dfg, _, _ = pm4py.discover_performance_dfg(dataframe)
@@ -68,7 +66,6 @@ def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
             return value["mean"] if isinstance(value, dict) else value
         dfg = dict(sorted(dfg.items(), key=weight, reverse=True)[:max_edges])
 
-    # Hanya aktivitas yang masih punya panah, agar tidak ada node yatim.
     active_nodes = {activity for edge in dfg for activity in edge}
     filtered_log = dataframe[dataframe[ACTIVITY].isin(active_nodes)]
 
@@ -78,17 +75,13 @@ def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
         variant=variant,
         parameters={dfg_visualizer.Variants.FREQUENCY.value.Parameters.FORMAT: "png"},
     )
-    # Kerapatan Graphviz agar garis lebih rapi.
+  
     gviz.graph_attr.update(rankdir="TB", nodesep="0.6", ranksep="0.8", splines="polyline")
 
     out_path = Path(tempfile.gettempdir()) / f"pm_dfg_{mode}.png"
     dfg_visualizer.save(gviz, str(out_path))
     return str(out_path)
 
-
-# ----------------------------------------------------------------------
-# Peta proses interaktif
-# ----------------------------------------------------------------------
 def format_duration(seconds):
     """Durasi ringkas ala Disco: 2,3 d / 5,1 h / 12 m / 30 s."""
     if seconds is None or pd.isna(seconds):
@@ -98,7 +91,6 @@ def format_duration(seconds):
         if abs(seconds) >= size:
             return f"{seconds / size:.1f} {unit}"
     return f"{seconds:.0f} s"
-
 
 def _case_frequencies(df):
     """Jumlah case per aktivitas dan per pasangan directly-follows."""
@@ -111,7 +103,6 @@ def _case_frequencies(df):
     first = ordered.groupby(CASE, sort=False)[ACTIVITY].first().astype(str).value_counts().to_dict()
     last = ordered.groupby(CASE, sort=False)[ACTIVITY].last().astype(str).value_counts().to_dict()
     return node_cases, edge_cases, first, last
-
 
 def build_process_map(df, activities_pct=100, paths_pct=100, metric="absolute"):
     """
@@ -127,8 +118,6 @@ def build_process_map(df, activities_pct=100, paths_pct=100, metric="absolute"):
     if metric not in METRICS:
         raise ValueError(f"Metrik tidak dikenal: {metric}")
 
-    # Salinan kolom inti: pm4py.discover_dfg menambahkan kolom 'start_timestamp'
-    # ke DataFrame input, jadi log aktif aplikasi tidak boleh diberikan langsung.
     df = df[[CASE, ACTIVITY, TIMESTAMP]].copy()
     dfg, start, end = pm4py.discover_dfg(df)
     act_count = df[ACTIVITY].astype(str).value_counts().to_dict()
@@ -140,7 +129,6 @@ def build_process_map(df, activities_pct=100, paths_pct=100, metric="absolute"):
             f_dfg, f_start, f_end, f_acts, max(0.0, activities_pct / 100.0)
         )
     if paths_pct < 100:
-        # Seperti Disco: slider path hanya mengurangi panah, aktivitas yang tampil tetap ada
         f_dfg, f_start, f_end, f_acts = dfg_filtering.filter_dfg_on_paths_percentage(
             f_dfg, f_start, f_end, f_acts, max(0.0, paths_pct / 100.0), keep_all_activities=True
         )
@@ -177,11 +165,9 @@ def build_process_map(df, activities_pct=100, paths_pct=100, metric="absolute"):
         "paths_pct": paths_pct,
     }
 
-
 def _blend(low, high, t):
     t = max(0.0, min(1.0, t))
     return "#" + "".join(f"{round(a + (b - a) * t):02X}" for a, b in zip(low, high))
-
 
 def to_graphviz(process_map, rankdir="TB"):
     """Bangun graphviz.Digraph bergaya Disco dari hasil build_process_map."""
@@ -233,7 +219,6 @@ def to_graphviz(process_map, rankdir="TB"):
             pen = width(value, max_edge)
         g.edge(ids[a], ids[b], label=label, color=color, penwidth=pen)
     return g
-
 
 def render_process_map_svg(process_map, fmt="svg", rankdir="TB"):
     """Render peta proses ke bytes (svg/png) dengan Graphviz."""
