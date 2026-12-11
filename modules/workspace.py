@@ -27,7 +27,6 @@ KIND_LABELS = {
     "quality": "Kualitas model",
 }
 
-
 @dataclass
 class WorkspaceObject:
     oid: int
@@ -41,7 +40,6 @@ class WorkspaceObject:
     @property
     def label(self):
         return f"[{KIND_LABELS.get(self.kind, self.kind)}] {self.name}"
-
 
 class Workspace:
     def __init__(self):
@@ -84,10 +82,6 @@ class Workspace:
     def __len__(self):
         return len(self._objects)
 
-
-# ----------------------------------------------------------------------
-# Actions (plugin)
-# ----------------------------------------------------------------------
 @dataclass
 class Param:
     key: str
@@ -99,25 +93,21 @@ class Param:
     step: float = 0.05
     help: str = ""
 
-
 @dataclass
 class Action:
     key: str
     name: str
     category: str
-    inputs: tuple  # ((slot_name, kind), ...)
+    inputs: tuple  
     outputs: str
-    run: object  # callable(inputs: dict slot -> WorkspaceObject, params: dict, progress) -> list
-    params: tuple = ()
+    run: object  
     description: str = ""
 
     def default_params(self):
         return {p.key: p.default for p in self.params}
 
-
 def _model_tuple(model):
     return model["net"], model["initial_marking"], model["final_marking"]
-
 
 def _run_alpha(inputs, params, progress=None):
     from modules.alpha_miner import discover_alpha
@@ -125,7 +115,6 @@ def _run_alpha(inputs, params, progress=None):
     log = inputs["log"]
     result = discover_alpha(log.data["dataframe"])
     return [("model", "Alpha Miner", result, f"Log: {log.name}")]
-
 
 def _run_inductive(inputs, params, progress=None):
     from modules.inductive_miner import discover_inductive
@@ -135,7 +124,6 @@ def _run_inductive(inputs, params, progress=None):
     result = discover_inductive(log.data["dataframe"], noise_threshold=noise)
     return [("model", f"Inductive Miner (noise {noise:g})", result, f"Log: {log.name}")]
 
-
 def _run_heuristics(inputs, params, progress=None):
     from modules.heuristics_miner import describe_parameters, discover_heuristics
 
@@ -143,7 +131,6 @@ def _run_heuristics(inputs, params, progress=None):
     result = discover_heuristics(log.data["dataframe"], **params)
     return [("model", "Heuristics Miner", result,
              f"{describe_parameters(result['parameters'])}; log: {log.name}")]
-
 
 def _run_soundness(inputs, params, progress=None):
     from modules.soundness import check_soundness
@@ -155,7 +142,6 @@ def _run_soundness(inputs, params, progress=None):
     data = {"model_name": model.name, "net": model.data["net"], "soundness": soundness}
     return [("soundness", f"Soundness — {model.name}", data, soundness["status"])]
 
-
 def _run_token_replay(inputs, params, progress=None):
     from modules.conformance import token_based_replay
 
@@ -164,7 +150,6 @@ def _run_token_replay(inputs, params, progress=None):
     result["log_name"], result["model_name"] = log.name, model.name
     return [("conformance", f"Token replay — {model.name}", result,
              f"fitness {result['log_fitness']:.4f}")]
-
 
 def _run_alignments(inputs, params, progress=None):
     from modules.conformance import alignments
@@ -183,7 +168,6 @@ def _run_alignments(inputs, params, progress=None):
     return [("conformance", f"Alignments — {model.name}", result,
              f"fitness {fitness:.4f}" if fitness is not None else "tidak ada varian ter-align")]
 
-
 def _run_quality(inputs, params, progress=None):
     from modules.model_quality import calculate_model_quality
 
@@ -193,7 +177,6 @@ def _run_quality(inputs, params, progress=None):
     quality = dict(quality)
     quality["log_name"], quality["model_name"] = log.name, model.name
     return [("quality", f"Kualitas — {model.name}", quality, f"4 dimensi pada log {log.name}")]
-
 
 ACTIONS = (
     Action(
@@ -240,9 +223,7 @@ ACTIONS = (
         params=(
             Param("timeout_per_variant", "Batas waktu per varian (detik)", "float",
                   10.0, 1.0, 300.0, 1.0),
-            # Default 100 varian terbanyak: "semua" pada model dengan banyak
-            # silent transition (mis. Inductive Miner di Sepsis, 846 varian)
-            # bisa berjalan lebih dari 15 menit.
+
             Param("max_variants", "Maks. varian terbanyak (0 = semua, bisa sangat lama)", "int",
                   100, 0, 100000, 10),
         ),
@@ -258,9 +239,7 @@ ACTIONS = (
 
 ACTIONS_BY_KEY = {a.key: a for a in ACTIONS}
 
-
 QUALITY_KEYS = ("fitness", "precision", "generalization", "simplicity")
-
 
 def compare_models(workspace):
     """
@@ -296,12 +275,10 @@ def compare_models(workspace):
         rows.append(row)
     return pd.DataFrame(rows)
 
-
 def actions_for(kinds):
     """Action yang semua jenis input-nya tersedia di workspace (seperti ProM)."""
     kinds = set(kinds)
     return [a for a in ACTIONS if all(kind in kinds for _, kind in a.inputs)]
-
 
 def run_action(workspace, action_key, input_ids, params=None, progress=None):
     """
@@ -322,11 +299,9 @@ def run_action(workspace, action_key, input_ids, params=None, progress=None):
     outputs = execute_action(action, inputs, merged, progress)
     return add_outputs(workspace, outputs, inputs)
 
-
 def execute_action(action, inputs, params, progress=None):
     """Bagian berat dari action (aman dijalankan di thread lain)."""
     return action.run(inputs, params, progress)
-
 
 def add_outputs(workspace, outputs, inputs):
     parents = tuple(obj.oid for obj in inputs.values())
