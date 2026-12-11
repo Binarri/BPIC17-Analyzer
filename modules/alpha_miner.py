@@ -3,7 +3,6 @@ import importlib.metadata
 
 import pm4py
 
-
 def discover_alpha(dataframe):
     """
     Menjalankan Alpha Miner pada event log aktif.
@@ -48,8 +47,6 @@ def discover_alpha(dataframe):
 
     started = perf_counter()
 
-    # Salinan dangkal: PM4Py menambahkan kolom 'start_timestamp' ke DataFrame
-    # input, sehingga event log aktif aplikasi tidak boleh diberikan langsung.
     net, initial_marking, final_marking = (
         pm4py.discover_petri_net_alpha(dataframe.copy(deep=False))
     )
