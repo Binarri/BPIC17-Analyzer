@@ -10,7 +10,6 @@ CASE_COLUMN = "case:concept:name"
 ACTIVITY_COLUMN = "concept:name"
 TIMESTAMP_COLUMN = "time:timestamp"
 
-
 def analyze_variants(dataframe):
     """
     Mengembalikan DataFrame berisi:
@@ -19,8 +18,6 @@ def analyze_variants(dataframe):
     if dataframe is None or dataframe.empty:
         return pd.DataFrame(columns=["Variant", "Cases", "Percentage (%)", "Avg Duration (Days)", "Trace"])
 
-    # Urutan & penggabungan trace memakai kode integer (lihat modules.trace_index):
-    # hasil sama dengan sort + groupby.apply(join), tetapi jauh lebih cepat.
     traces = case_traces(dataframe, " → ")
     durations = case_durations_days(dataframe)
 
