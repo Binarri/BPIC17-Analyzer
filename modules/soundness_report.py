@@ -23,14 +23,12 @@ SOUND_DEFINITION = (
     "dan (3) tidak ada transisi mati (no dead transitions)."
 )
 
-
 def _node_name(node):
     """Nama yang mudah dibaca: label aktivitas, 'τ (nama)' untuk transisi silent, atau nama place."""
     label = getattr(node, "label", None)
     if hasattr(node, "label"):
         return label if label is not None else f"τ ({node.name})"
     return str(node.name)
-
 
 def _reachable(start_nodes, step):
     seen, stack = set(start_nodes), list(start_nodes)
@@ -41,7 +39,6 @@ def _reachable(start_nodes, step):
                 seen.add(nxt)
                 stack.append(nxt)
     return seen
-
 
 def workflow_net_report(net):
     """Periksa syarat struktural WF-net. Mengembalikan dict hasil per syarat."""
@@ -73,14 +70,12 @@ def workflow_net_report(net):
         "is_workflow_net": len(sources) == 1 and len(sinks) == 1 and not unconnected,
     }
 
-
 def _line(ok, title, detail):
     color = "#2F855A" if ok else "#C53030"
     return (
         f"<p style='margin:2px 0'><b style='color:{color}'>{escape(title)}</b><br>"
         f"&nbsp;&nbsp;&nbsp;&nbsp;{detail}</p>"
     )
-
 
 def soundness_report_html(net, soundness, model_name="model"):
     """
