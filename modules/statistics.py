@@ -16,15 +16,11 @@ TIMESTAMP = "time:timestamp"
 RESOURCE = "org:resource"
 DAY = 86400.0
 
-
 def _ordered(df):
     return df.sort_values([CASE, TIMESTAMP], kind="stable")
 
-
 def case_table(df):
     """Per case: jumlah event, mulai, selesai, durasi (hari), varian (urutan aktivitas)."""
-    # Urutan trace dihitung dengan kode integer (modules.trace_index) — hasil sama
-    # dengan sort_values + groupby.agg(lambda join), tetapi ~10x lebih cepat.
     grouped = df.groupby(CASE, sort=True)
     table = pd.DataFrame({
         "events": grouped.size(),
@@ -38,7 +34,6 @@ def case_table(df):
     variant_ids = {trace: i + 1 for i, trace in enumerate(variant_rank.index)}
     table["variant"] = table["trace"].map(variant_ids)
     return table.reset_index().rename(columns={CASE: "case"})
-
 
 def overview_stats(df, cases=None):
     """Ringkasan angka utama log aktif (cases: hasil case_table bila sudah ada)."""
@@ -59,13 +54,11 @@ def overview_stats(df, cases=None):
         "mean_events_per_case": float(cases["events"].mean()) if len(cases) else None,
     }
 
-
 def events_over_time(df, freq="D"):
     """Jumlah event per periode (D = hari, W = minggu, M = bulan)."""
     ts = df[TIMESTAMP].dropna()
     period = ts.dt.tz_convert(None).dt.to_period(freq) if getattr(ts.dt, "tz", None) else ts.dt.to_period(freq)
     return period.value_counts().sort_index().rename("events")
-
 
 def active_cases_over_time(df, freq="D", cases=None):
     """Jumlah case yang sedang berjalan pada tiap periode (mulai ≤ periode ≤ selesai)."""
@@ -81,7 +74,6 @@ def active_cases_over_time(df, freq="D", cases=None):
     after_end = (e_per + 1)
     delta = delta.sub(after_end.value_counts().reindex(index, fill_value=0), fill_value=0)
     return delta.cumsum().astype(int).rename("active_cases")
-
 
 def activity_table(df):
     """Per aktivitas: frekuensi, frekuensi relatif, jumlah case, % case, pertama & terakhir muncul."""
@@ -99,7 +91,6 @@ def activity_table(df):
     table = table.sort_values("frequency", ascending=False).reset_index().rename(columns={"_a": "activity"})
     return table[["activity", "frequency", "relative_pct", "cases", "case_pct", "first_seen", "last_seen"]]
 
-
 def resource_table(df):
     """Per resource: frekuensi, %, jumlah case, jumlah aktivitas berbeda, aktivitas tersering."""
     if RESOURCE not in df.columns:
@@ -114,7 +105,6 @@ def resource_table(df):
     table = table.sort_values("frequency", ascending=False).reset_index().rename(columns={"_r": "resource"})
     return table[["resource", "frequency", "relative_pct", "cases", "activities", "top_activity"]]
 
-
 def attribute_columns(df, max_unique=5000):
     """Atribut event/case selain kolom inti yang cocok untuk tabel frekuensi."""
     skip = {CASE, TIMESTAMP}
@@ -122,7 +112,6 @@ def attribute_columns(df, max_unique=5000):
         c for c in df.columns
         if c not in skip and not str(c).startswith("_") and df[c].nunique(dropna=True) <= max_unique
     ]
-
 
 def attribute_table(df, column):
     """Frekuensi nilai suatu atribut: jumlah event, %, jumlah case, % case."""
