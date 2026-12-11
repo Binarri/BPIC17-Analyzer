@@ -18,10 +18,8 @@ import pm4py
 
 from PySide6.QtCore import QThread, Signal
 
-
 NOISE_THRESHOLD = 0.0
 SOUNDNESS_TIMEOUT_SECONDS = 60
-
 
 def discover_inductive(dataframe, noise_threshold=NOISE_THRESHOLD):
     """
@@ -101,7 +99,6 @@ def discover_inductive(dataframe, noise_threshold=NOISE_THRESHOLD):
         "discovery_time": discovery_time,
     }
 
-
 class InductiveSoundnessWorker(QThread):
     """
     Worker untuk menjalankan Inductive Miner
@@ -157,8 +154,6 @@ class InductiveSoundnessWorker(QThread):
                 flush=True,
             )
 
-            # Soundness diperiksa dengan pm4py.check_soundness (WOFLAN)
-            # melalui modules.soundness; timeout -> status N/A.
             from modules.soundness import check_soundness
 
             soundness_started = perf_counter()
