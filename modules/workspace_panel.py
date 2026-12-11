@@ -51,10 +51,6 @@ from modules.workspace import (
 CASE_KEY = "case:concept:name"
 ACTIVITY_KEY = "concept:name"
 
-
-# ----------------------------------------------------------------------
-# Tabel DataFrame (sortable, cepat untuk ribuan baris)
-# ----------------------------------------------------------------------
 class DataFrameModel(QAbstractTableModel):
     def __init__(self, df=None, headers=None, parent=None):
         super().__init__(parent)
@@ -105,7 +101,6 @@ class DataFrameModel(QAbstractTableModel):
     def frame(self):
         return self._df
 
-
 def make_table():
     view = QTableView()
     model = DataFrameModel()
@@ -123,11 +118,8 @@ def make_table():
     view.source_model = model
     return view
 
-
 def fill_table(view, df, headers=None):
     view.source_model.set_frame(df, headers)
-    # Pertahankan urutan bawaan DataFrame (mis. deviasi terbanyak) sampai
-    # pengguna mengklik header kolom.
     view.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
     view.model().sort(-1)
     view.resizeColumnsToContents()
@@ -135,14 +127,9 @@ def fill_table(view, df, headers=None):
         if view.columnWidth(column) > 360:
             view.setColumnWidth(column, 360)
 
-
 def _pct(value):
     return f"{value:.2f}%"
 
-
-# ----------------------------------------------------------------------
-# Viewer hasil conformance
-# ----------------------------------------------------------------------
 class ConformanceView(QWidget):
     case_requested = Signal(str)
 
@@ -287,10 +274,6 @@ class ConformanceView(QWidget):
         if path:
             df.to_csv(path, index=False, encoding="utf-8-sig")
 
-
-# ----------------------------------------------------------------------
-# Worker
-# ----------------------------------------------------------------------
 class _Progress:
     def __init__(self, worker):
         self.worker = worker
@@ -300,7 +283,6 @@ class _Progress:
 
     def should_stop(self):
         return self.worker.stop_requested
-
 
 class ActionWorker(QThread):
     progress = Signal(int, int)
@@ -319,12 +301,7 @@ class ActionWorker(QThread):
         except Exception as error:
             self.failed.emit(f"{type(error).__name__}: {error}")
 
-
-# ----------------------------------------------------------------------
-# Panel utama
-# ----------------------------------------------------------------------
 class WorkspacePanel(QWidget):
-    # (DataFrame log asal, case id): dipakai halaman utama untuk membuka trace.
     case_requested = Signal(object, str)
 
     def __init__(self, parent=None):
@@ -334,8 +311,7 @@ class WorkspacePanel(QWidget):
         self.worker = None
         self._param_widgets = {}
         self._input_combos = {}
-        self._last_params = {}  # action -> nilai parameter terakhir
-
+        self._last_params = {}  
         root = QHBoxLayout(self)
         root.setContentsMargins(12, 12, 12, 12)
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -346,7 +322,6 @@ class WorkspacePanel(QWidget):
         root.addWidget(splitter)
         self._refresh_actions()
 
-    # ------------------------------------------------------------------
     def _build_workspace_column(self):
         box = QWidget()
         layout = QVBoxLayout(box)
@@ -469,9 +444,6 @@ class WorkspacePanel(QWidget):
         layout.addWidget(self.views, 1)
         return box
 
-    # ------------------------------------------------------------------
-    # API untuk halaman lain
-    # ------------------------------------------------------------------
     def set_active_log_provider(self, provider):
         """provider() -> (DataFrame, nama) log aktif saat ini, atau (None, None)."""
         self.active_log_provider = provider
@@ -489,7 +461,6 @@ class WorkspacePanel(QWidget):
         self._append_object(obj, select=False)
         return obj
 
-    # ------------------------------------------------------------------
     def _append_object(self, obj, select=True):
         item = QListWidgetItem(obj.label)
         item.setData(Qt.ItemDataRole.UserRole, obj.oid)
@@ -579,9 +550,6 @@ class WorkspacePanel(QWidget):
             )
         return f"<p>{obj.name}</p>"
 
-    # ------------------------------------------------------------------
-    # Actions
-    # ------------------------------------------------------------------
     def _current_action(self):
         item = self.action_list.currentItem()
         if item is None:
@@ -719,9 +687,6 @@ class WorkspacePanel(QWidget):
                 return
         QMessageBox.information(self, "Workspace", "Log asal hasil ini sudah dihapus dari workspace.")
 
-    # ------------------------------------------------------------------
-    # Tombol workspace
-    # ------------------------------------------------------------------
     def _add_active_log(self):
         if self.active_log_provider is None:
             return
