@@ -37,16 +37,21 @@ ATTRIBUTE_MODES = ("keep_events", "remove_events", "mandatory", "forbidden")
 VARIATION_MODES = ("top_n", "min_cases", "selected")
 FOLLOWER_RELATIONS = ("directly", "eventually")
 
+
 def _ordered(df):
     """Event terurut per case lalu timestamp (stabil) + posisi dalam case (_pos)."""
+    # Sama dengan sort_values([CASE, TIMESTAMP], kind="stable"), tetapi memakai
+    # kode integer (np.lexsort) sehingga jauh lebih cepat untuk log besar.
     order, _, starts, ends = case_order(df)
     out = df.iloc[order]
     lengths = ends - starts
     positions = np.arange(len(order)) - np.repeat(starts, lengths)
     return out.assign(_pos=positions)
 
+
 def _keep_cases(df, case_ids):
     return df[df[CASE].isin(set(case_ids))]
+
 
 def _to_utc(value):
     if value is None:
@@ -54,9 +59,11 @@ def _to_utc(value):
     ts = pd.Timestamp(value)
     return ts.tz_convert("UTC") if ts.tzinfo else ts.tz_localize("UTC")
 
+
 def case_variants(df):
     """Series case -> string varian (aktivitas berurutan)."""
     return case_traces(df, VARIANT_SEPARATOR)
+
 
 def variant_table(df):
     """Tabel varian: Variant, Trace, Cases, Percentage, urut dari yang terbanyak."""
@@ -68,6 +75,10 @@ def variant_table(df):
     table["Percentage"] = (table["Cases"] / total * 100).round(2)
     return table
 
+
+# ----------------------------------------------------------------------
+# Filter individual
+# ----------------------------------------------------------------------
 def filter_timeframe(df, start=None, end=None, mode="intersecting"):
     if mode not in TIMEFRAME_MODES:
         raise ValueError(f"Mode timeframe tidak dikenal: {mode}")
@@ -96,6 +107,7 @@ def filter_timeframe(df, start=None, end=None, mode="intersecting"):
         return _keep_cases(df, keep)
     return _keep_cases(df, bounds.index[keep])
 
+
 def filter_performance(df, metric="duration_days", minimum=None, maximum=None):
     grouped = df.groupby(CASE, sort=False)
     if metric == "duration_days":
@@ -111,6 +123,7 @@ def filter_performance(df, metric="duration_days", minimum=None, maximum=None):
     if maximum is not None:
         keep &= value <= float(maximum)
     return _keep_cases(df, value.index[keep])
+
 
 def filter_endpoints(df, start_activities=None, end_activities=None, mode="discard"):
     if mode not in ENDPOINT_MODES:
@@ -130,6 +143,7 @@ def filter_endpoints(df, start_activities=None, end_activities=None, mode="disca
             keep &= last.isin(ends)
         return _keep_cases(df, first.index[keep])
 
+    # trim: dari kemunculan pertama aktivitas awal sampai kemunculan terakhir aktivitas akhir
     pos = ordered["_pos"]
     first_start = (pos.where(acts.isin(starts)) if starts else pos).groupby(ordered[CASE], sort=False).min()
     last_end = (pos.where(acts.isin(ends)) if ends else pos).groupby(ordered[CASE], sort=False).max()
@@ -137,6 +151,7 @@ def filter_endpoints(df, start_activities=None, end_activities=None, mode="disca
     hi = ordered[CASE].map(last_end)
     mask = lo.notna() & hi.notna() & (pos >= lo) & (pos <= hi)
     return ordered[mask].drop(columns="_pos")
+
 
 def filter_attribute(df, column, values, mode="keep_events"):
     if mode not in ATTRIBUTE_MODES:
@@ -154,6 +169,7 @@ def filter_attribute(df, column, values, mode="keep_events"):
         return _keep_cases(df, cases_hit)
     return df[~df[CASE].isin(cases_hit)]  # forbidden
 
+
 def filter_variation(df, mode="top_n", n=None, min_cases=None, selected=None):
     if mode not in VARIATION_MODES:
         raise ValueError(f"Mode variation tidak dikenal: {mode}")
@@ -166,6 +182,7 @@ def filter_variation(df, mode="top_n", n=None, min_cases=None, selected=None):
     else:
         allowed = set(selected or [])
     return _keep_cases(df, variants.index[variants.isin(allowed)])
+
 
 def filter_follower(df, source, target, relation="eventually", keep=True):
     if relation not in FOLLOWER_RELATIONS:
@@ -185,6 +202,7 @@ def filter_follower(df, source, target, relation="eventually", keep=True):
         return _keep_cases(df, matched)
     return df[~df[CASE].isin(matched)]
 
+
 _DISPATCH = {
     "timeframe": lambda df, f: filter_timeframe(df, f.get("start"), f.get("end"), f.get("mode", "intersecting")),
     "performance": lambda df, f: filter_performance(df, f.get("metric", "duration_days"), f.get("min"), f.get("max")),
@@ -195,11 +213,13 @@ _DISPATCH = {
 }
 FILTER_TYPES = tuple(_DISPATCH)
 
+
 def apply_filter(df, spec):
     kind = spec.get("type")
     if kind not in _DISPATCH:
         raise ValueError(f"Jenis filter tidak dikenal: {kind}")
     return _DISPATCH[kind](df, spec).reset_index(drop=True)
+
 
 def apply_filter_stack(df, filters):
     """
@@ -220,11 +240,13 @@ def apply_filter_stack(df, filters):
         })
     return current, steps
 
+
 def _short(values, limit=3):
     values = [str(v) for v in (values or [])]
     if len(values) <= limit:
         return ", ".join(values)
     return ", ".join(values[:limit]) + f", … (+{len(values) - limit})"
+
 
 def describe_filter(spec):
     kind = spec.get("type")

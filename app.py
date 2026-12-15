@@ -84,6 +84,7 @@ from modules.qt_workers import finish_application, start_worker, track_thread
 INDUCTIVE_SOUNDNESS_TIMEOUT = 60
 DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
+
 def pd_not_null(value):
     if value is None:
         return False
@@ -92,9 +93,11 @@ def pd_not_null(value):
     except (TypeError, ValueError):
         return True
 
+
 def format_datetime_series(series):
     converted = pd.to_datetime(series, errors="coerce", utc=True)
     return converted.dt.strftime(DATETIME_FORMAT).fillna("-")
+
 
 # ======================================================================
 # MODEL TABEL CASE
@@ -157,6 +160,7 @@ class CaseTableModel(QAbstractTableModel):
         self._sort = []
         self.endResetModel()
 
+
 # ======================================================================
 # DIALOG RINCIAN CASE
 # ======================================================================
@@ -211,6 +215,7 @@ class CaseDetailDialog(QDialog):
         close_button.clicked.connect(self.accept)
         layout.addWidget(close_button)
 
+
 # ======================================================================
 # WORKERS
 # ======================================================================
@@ -240,6 +245,7 @@ class ImportWorker(QThread):
         except Exception as error:
             self.overview_failed.emit(f"{type(error).__name__}: {error}")
 
+
 class AlphaSoundnessWorker(QThread):
     succeeded = Signal(object)
     failed = Signal(str)
@@ -261,6 +267,7 @@ class AlphaSoundnessWorker(QThread):
             self.succeeded.emit(discovery)
         except Exception as error:
             self.failed.emit(f"{type(error).__name__}: {error}")
+
 
 class InductiveSoundnessWorker(QThread):
     succeeded = Signal(object)
@@ -310,6 +317,7 @@ class InductiveSoundnessWorker(QThread):
         except Exception as error:
             self.failed.emit(f"{type(error).__name__}: {error}")
 
+
 class HeuristicsSoundnessWorker(QThread):
     succeeded = Signal(object)
     failed = Signal(str)
@@ -331,6 +339,7 @@ class HeuristicsSoundnessWorker(QThread):
             self.succeeded.emit(discovery)
         except Exception as error:
             self.failed.emit(f"{type(error).__name__}: {error}")
+
 
 class ModelQualityWorker(QObject):
     succeeded = Signal(object)
@@ -359,6 +368,7 @@ class ModelQualityWorker(QObject):
         finally:
             self.finished.emit()
 
+
 class ExportWorker(QThread):
     """Menyimpan log aktif ke berkas di thread terpisah (log besar butuh puluhan detik)."""
     succeeded = Signal(str, float)
@@ -378,6 +388,7 @@ class ExportWorker(QThread):
         except Exception as error:
             self.failed.emit(f"{type(error).__name__}: {error}")
 
+
 class ReworkAnalysisWorker(QThread):
     succeeded = Signal(object)
     failed = Signal(str)
@@ -392,6 +403,7 @@ class ReworkAnalysisWorker(QThread):
             self.succeeded.emit(analyze_1115_1118(self.dataframe, self.activity))
         except Exception as error:
             self.failed.emit(f"{type(error).__name__}: {error}")
+
 
 # ======================================================================
 # MAIN WINDOW
@@ -432,6 +444,8 @@ class MainWindow(QMainWindow):
         self.result_rework = None
         self._case_groups = None
         self.sidebar_buttons = []
+        # Naik setiap kali log aktif berubah (impor / filter). Proses yang dimulai
+        # pada generasi lama hasilnya diabaikan agar tidak menimpa tampilan log baru.
         self.log_generation = 0
         self.job_generation = {}
         self.variants_dirty = False
@@ -1799,7 +1813,7 @@ class MainWindow(QMainWindow):
         self.heuristics_quality_button.setEnabled(True)
 
     # ------------------------------------------------------------------
-    # WORKSPACE 
+    # WORKSPACE (ProM)
     # ------------------------------------------------------------------
     def create_workspace_page(self):
         self.workspace_panel = WorkspacePanel()
@@ -1902,6 +1916,8 @@ class MainWindow(QMainWindow):
         self.refresh_variants_btn = QPushButton("Analyze Variants")
         self.refresh_variants_btn.setEnabled(False)
         self.refresh_variants_btn.clicked.connect(self.load_variants)
+        # Varian kini dihitung otomatis saat halaman dibuka / log aktif berubah,
+        # jadi tombol manual tidak ditampilkan lagi.
         self.refresh_variants_btn.setVisible(False)
         top.addWidget(self.refresh_variants_btn)
         self.variants_info = QLabel("Varian dihitung otomatis dari log aktif (ikut filter). Impor dataset terlebih dahulu.")
@@ -2005,4 +2021,6 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
+    # finish_application: perhitungan yang masih berjalan saat jendela ditutup
+    # tidak membuat Qt crash ketika proses keluar.
     sys.exit(finish_application(app.exec()))

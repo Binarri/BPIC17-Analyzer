@@ -52,14 +52,20 @@ EVIDENCE_COLUMNS = [
     "counted",
 ]
 
+
+# ----------------------------------------------------------------------
+# Helper umum
+# ----------------------------------------------------------------------
 def _normalize(text):
     return " ".join(str(text).split()).casefold()
+
 
 def list_activities(dataframe):
     """Daftar nama aktivitas unik pada log (terurut alfabet)."""
     if ACTIVITY_COLUMN not in dataframe.columns:
         return []
     return sorted(dataframe[ACTIVITY_COLUMN].dropna().astype(str).unique().tolist())
+
 
 def detect_target_activity(dataframe, target=DEFAULT_TARGET_ACTIVITY):
     """
@@ -73,6 +79,7 @@ def detect_target_activity(dataframe, target=DEFAULT_TARGET_ACTIVITY):
             return name
     return None
 
+
 def is_complete(lifecycle_series):
     """Mask boolean: True jika lifecycle:transition bernilai complete."""
     return (
@@ -81,17 +88,20 @@ def is_complete(lifecycle_series):
         .astype(bool)
     )
 
+
 def is_identified_resource(resource_series):
     """Mask boolean: True jika resource terisi dan bukan nilai default UNKNOWN."""
     text = resource_series.astype("string").str.strip()
     unidentified = text.isna() | text.str.upper().isin(UNIDENTIFIED_RESOURCES)
     return ~unidentified.fillna(True).astype(bool)
 
+
 def _ordered(dataframe):
     """Urutkan per case menurut timestamp secara stabil (NaT di akhir)."""
     return dataframe.sort_values(
         [CASE_COLUMN, TIMESTAMP_COLUMN], kind="stable", na_position="last"
     )
+
 
 def _trace_positions(dataframe, case_ids):
     """
@@ -103,6 +113,7 @@ def _trace_positions(dataframe, case_ids):
     subset = dataframe[dataframe[CASE_COLUMN].isin(set(case_ids))]
     ordered = subset.sort_values(TIMESTAMP_COLUMN, kind="stable", na_position="last")
     return ordered.groupby(CASE_COLUMN, sort=False).cumcount() + 1
+
 
 def _validate(dataframe):
     required = {CASE_COLUMN, ACTIVITY_COLUMN, TIMESTAMP_COLUMN}
@@ -116,6 +127,7 @@ def _validate(dataframe):
             "Atribut lifecycle:transition tidak tersedia, sehingga complete "
             "occurrence tidak dapat diidentifikasi."
         )
+
 
 def _evidence_frame(rows, positions, counted_mask):
     if rows.empty:
@@ -131,6 +143,10 @@ def _evidence_frame(rows, positions, counted_mask):
     })
     return evidence.reset_index(drop=True)
 
+
+# ----------------------------------------------------------------------
+# Analisis utama
+# ----------------------------------------------------------------------
 def analyze_1115_1118(dataframe, activity=None, min_occurrences=MIN_OCCURRENCES):
     """
     Menghitung Exercise 11.15 dan 11.18 dari DataFrame log aktif.
@@ -168,10 +184,12 @@ def analyze_1115_1118(dataframe, activity=None, min_occurrences=MIN_OCCURRENCES)
     resource_available = RESOURCE_COLUMN in dataframe.columns
     total_cases_log = int(dataframe[CASE_COLUMN].nunique())
 
+    # Semua event aktivitas target (semua lifecycle), urut per case.
     target = _ordered(dataframe[dataframe[ACTIVITY_COLUMN].astype(str) == activity])
     complete_mask = is_complete(target[LIFECYCLE_COLUMN])
     complete = target[complete_mask]
 
+    # ---------------- 11.15 ----------------
     complete_counts = complete.groupby(CASE_COLUMN, sort=False).size()
     ids_1115 = complete_counts[complete_counts >= min_occurrences].index.tolist()
 
@@ -199,6 +217,7 @@ def analyze_1115_1118(dataframe, activity=None, min_occurrences=MIN_OCCURRENCES)
     evidence_rows_1115 = target[target[CASE_COLUMN].isin(set(ids_1115))]
     evidence_1115 = _evidence_frame(evidence_rows_1115, positions, complete_mask)
 
+    # ---------------- 11.18 ----------------
     unidentified_events = 0
     per_case_1118 = pd.DataFrame(columns=[CASE_COLUMN, RESOURCE_COLUMN, "complete_count"])
     ids_1118 = []
@@ -269,6 +288,7 @@ def analyze_1115_1118(dataframe, activity=None, min_occurrences=MIN_OCCURRENCES)
         },
         "comparison": lifecycle_comparison(target, resource_available, min_occurrences),
     }
+
 
 def lifecycle_comparison(target_events, resource_available=True, min_occurrences=MIN_OCCURRENCES):
     """

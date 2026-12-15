@@ -43,6 +43,7 @@ LEGEND_TEXT = (
     "● = token initial marking · ■ = final marking"
 )
 
+
 class PetriRenderWorker(QThread):
     """Render SVG di background agar GUI tidak membeku."""
 
@@ -64,6 +65,7 @@ class PetriRenderWorker(QThread):
             self.succeeded.emit(self.request_id, rendered)
         except Exception as error:
             self.failed.emit(self.request_id, f"{type(error).__name__}: {error}")
+
 
 class ZoomableGraphicsView(QGraphicsView):
     """QGraphicsView dengan zoom Ctrl + scroll dan geser dengan drag."""
@@ -105,6 +107,7 @@ class ZoomableGraphicsView(QGraphicsView):
             event.accept()
         else:
             super().wheelEvent(event)
+
 
 class PetriNetViewer(QFrame):
     """Panel visualisasi Petri net yang dapat dipakai ulang oleh kedua algoritma."""
@@ -179,6 +182,7 @@ class PetriNetViewer(QFrame):
 
         self._set_controls_enabled(False)
 
+    # ------------------------------------------------------------------
     def _set_controls_enabled(self, enabled):
         for button in (
             self.zoom_in_button, self.zoom_out_button, self.fit_button,

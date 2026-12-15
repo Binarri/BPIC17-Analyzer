@@ -18,6 +18,7 @@ from time import perf_counter
 import pm4py
 from pm4py.objects.petri_net.obj import Marking
 
+
 def guess_final_marking(net):
     """Final marking tebakan: satu token pada setiap place tanpa arc keluar (sink)."""
     marking = Marking()
@@ -26,6 +27,7 @@ def guess_final_marking(net):
             marking[place] = 1
     return marking
 
+
 def guess_initial_marking(net):
     """Initial marking tebakan: satu token pada setiap place tanpa arc masuk (source)."""
     marking = Marking()
@@ -33,6 +35,7 @@ def guess_initial_marking(net):
         if not place.in_arcs:
             marking[place] = 1
     return marking
+
 
 def import_pnml(file_path):
     """
@@ -74,6 +77,7 @@ def import_pnml(file_path):
         "notes": notes,
         "source": "pnml",
     }
+
 
 def export_pnml(net, initial_marking, final_marking, file_path):
     """Menyimpan Petri net beserta initial/final marking ke berkas .pnml."""
