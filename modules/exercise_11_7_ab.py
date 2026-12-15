@@ -35,8 +35,8 @@ def calculate_case_durations(dataframe):
         .agg(
             start_time="min",
             end_time="max",
-            valid_count="count",   # tidak menghitung NaT
-            total_events="size",   # menghitung semua event
+            valid_count="count",
+            total_events="size",
         )
         .reset_index()
     )

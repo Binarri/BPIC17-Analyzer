@@ -53,7 +53,6 @@ def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
     if dataframe is None or dataframe.empty:
         raise ValueError("Event log kosong, tidak dapat membuat Process Map.")
 
-    # Salinan dangkal: PM4Py menambahkan kolom 'start_timestamp' ke input.
     dataframe = dataframe.copy(deep=False)
     if mode == "performance":
         dfg, _, _ = pm4py.discover_performance_dfg(dataframe)
@@ -68,7 +67,6 @@ def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
             return value["mean"] if isinstance(value, dict) else value
         dfg = dict(sorted(dfg.items(), key=weight, reverse=True)[:max_edges])
 
-    # Hanya aktivitas yang masih punya panah, agar tidak ada node yatim.
     active_nodes = {activity for edge in dfg for activity in edge}
     filtered_log = dataframe[dataframe[ACTIVITY].isin(active_nodes)]
 
@@ -78,7 +76,6 @@ def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
         variant=variant,
         parameters={dfg_visualizer.Variants.FREQUENCY.value.Parameters.FORMAT: "png"},
     )
-    # Kerapatan Graphviz agar garis lebih rapi.
     gviz.graph_attr.update(rankdir="TB", nodesep="0.6", ranksep="0.8", splines="polyline")
 
     out_path = Path(tempfile.gettempdir()) / f"pm_dfg_{mode}.png"
@@ -86,9 +83,6 @@ def generate_dfg_image(dataframe, mode="frequency", max_edges=0):
     return str(out_path)
 
 
-# ----------------------------------------------------------------------
-# Peta proses interaktif
-# ----------------------------------------------------------------------
 def format_duration(seconds):
     """Durasi ringkas ala Disco: 2,3 d / 5,1 h / 12 m / 30 s."""
     if seconds is None or pd.isna(seconds):
@@ -127,8 +121,6 @@ def build_process_map(df, activities_pct=100, paths_pct=100, metric="absolute"):
     if metric not in METRICS:
         raise ValueError(f"Metrik tidak dikenal: {metric}")
 
-    # Salinan kolom inti: pm4py.discover_dfg menambahkan kolom 'start_timestamp'
-    # ke DataFrame input, jadi log aktif aplikasi tidak boleh diberikan langsung.
     df = df[[CASE, ACTIVITY, TIMESTAMP]].copy()
     dfg, start, end = pm4py.discover_dfg(df)
     act_count = df[ACTIVITY].astype(str).value_counts().to_dict()
@@ -140,7 +132,6 @@ def build_process_map(df, activities_pct=100, paths_pct=100, metric="absolute"):
             f_dfg, f_start, f_end, f_acts, max(0.0, activities_pct / 100.0)
         )
     if paths_pct < 100:
-        # Seperti Disco: slider path hanya mengurangi panah, aktivitas yang tampil tetap ada
         f_dfg, f_start, f_end, f_acts = dfg_filtering.filter_dfg_on_paths_percentage(
             f_dfg, f_start, f_end, f_acts, max(0.0, paths_pct / 100.0), keep_all_activities=True
         )
@@ -157,7 +148,7 @@ def build_process_map(df, activities_pct=100, paths_pct=100, metric="absolute"):
         ends = {a: last.get(a, 0) for a in f_end}
     else:
         perf, _, _ = pm4py.discover_performance_dfg(df)
-        nodes = {a: f_acts[a] for a in f_acts}  # node: frekuensi (event tidak berdurasi)
+        nodes = {a: f_acts[a] for a in f_acts}
         edges = {e: float(perf[e][metric]) if e in perf else None for e in f_dfg}
         starts, ends = dict(f_start), dict(f_end)
 

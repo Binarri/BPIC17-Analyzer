@@ -23,8 +23,6 @@ def _ordered(df):
 
 def case_table(df):
     """Per case: jumlah event, mulai, selesai, durasi (hari), varian (urutan aktivitas)."""
-    # Urutan trace dihitung dengan kode integer (modules.trace_index) — hasil sama
-    # dengan sort_values + groupby.agg(lambda join), tetapi ~10x lebih cepat.
     grouped = df.groupby(CASE, sort=True)
     table = pd.DataFrame({
         "events": grouped.size(),

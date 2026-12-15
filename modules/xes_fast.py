@@ -36,8 +36,8 @@ def _local(tag):
 def read_xes_dataframe(file_path):
     """Baca berkas .xes / .xes.gz menjadi DataFrame bergaya PM4Py."""
     path = Path(file_path)
-    rows = []          # satu dict (kolom -> teks nilai) per event
-    types = {}         # kolom -> tipe XES pertama yang dijumpai
+    rows = []
+    types = {}
 
     if path.name.lower().endswith(".gz"):
         with gzip.open(path, "rb") as handle:
@@ -47,9 +47,7 @@ def read_xes_dataframe(file_path):
 
 
 def _parse(handle, rows, types):
-    trace_start = 0    # indeks baris pertama trace yang sedang dibaca
-    # Hanya elemen event/trace yang diproses di Python; atributnya dibaca
-    # sekaligus dari anak elemen tersebut.
+    trace_start = 0
     context = etree.iterparse(handle, events=("end",), tag=("{*}event", "{*}trace"),
                               huge_tree=True, remove_comments=True)
     for _, element in context:
@@ -68,7 +66,6 @@ def _parse(handle, rows, types):
             element.clear(keep_tail=True)
             continue
 
-        # Akhir trace: atribut trace (anak langsung selain event) disalin ke tiap event-nya.
         case_attrs = {}
         for child in element:
             tag = child.tag

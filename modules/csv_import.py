@@ -35,7 +35,6 @@ ROLE_TARGET = {
     "lifecycle": LIFECYCLE_KEY,
 }
 
-# Kata kunci untuk menebak peran kolom dari namanya (urut prioritas).
 ROLE_HINTS = {
     "case": ("case:concept:name", "case id", "caseid", "case_id", "case", "kasus", "trace", "id"),
     "activity": ("concept:name", "activity", "aktivitas", "kegiatan", "event", "task", "tugas",
@@ -128,7 +127,6 @@ def build_event_log(df, mapping, timestamp_format=None, dayfirst=False, file_nam
         column = mapping.get(role)
         if column:
             target = ROLE_TARGET[role]
-            # Kolom lain yang kebetulan bernama sama dengan target diberi akhiran.
             if target in data.columns and target != column:
                 data = data.rename(columns={target: f"{target} (asli)"})
             rename[column] = target
@@ -153,7 +151,6 @@ def build_event_log(df, mapping, timestamp_format=None, dayfirst=False, file_nam
             f"contoh nilai: {sample}"
         )
 
-    # PM4Py memformat DataFrame menjadi event log (sorting stabil per case).
     data = pm4py.format_dataframe(
         data, case_id=CASE_KEY, activity_key=ACTIVITY_KEY, timestamp_key=TIMESTAMP_KEY,
     )

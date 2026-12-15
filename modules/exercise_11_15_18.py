@@ -53,9 +53,6 @@ EVIDENCE_COLUMNS = [
 ]
 
 
-# ----------------------------------------------------------------------
-# Helper umum
-# ----------------------------------------------------------------------
 def _normalize(text):
     return " ".join(str(text).split()).casefold()
 
@@ -144,9 +141,6 @@ def _evidence_frame(rows, positions, counted_mask):
     return evidence.reset_index(drop=True)
 
 
-# ----------------------------------------------------------------------
-# Analisis utama
-# ----------------------------------------------------------------------
 def analyze_1115_1118(dataframe, activity=None, min_occurrences=MIN_OCCURRENCES):
     """
     Menghitung Exercise 11.15 dan 11.18 dari DataFrame log aktif.
@@ -184,12 +178,10 @@ def analyze_1115_1118(dataframe, activity=None, min_occurrences=MIN_OCCURRENCES)
     resource_available = RESOURCE_COLUMN in dataframe.columns
     total_cases_log = int(dataframe[CASE_COLUMN].nunique())
 
-    # Semua event aktivitas target (semua lifecycle), urut per case.
     target = _ordered(dataframe[dataframe[ACTIVITY_COLUMN].astype(str) == activity])
     complete_mask = is_complete(target[LIFECYCLE_COLUMN])
     complete = target[complete_mask]
 
-    # ---------------- 11.15 ----------------
     complete_counts = complete.groupby(CASE_COLUMN, sort=False).size()
     ids_1115 = complete_counts[complete_counts >= min_occurrences].index.tolist()
 
@@ -217,7 +209,6 @@ def analyze_1115_1118(dataframe, activity=None, min_occurrences=MIN_OCCURRENCES)
     evidence_rows_1115 = target[target[CASE_COLUMN].isin(set(ids_1115))]
     evidence_1115 = _evidence_frame(evidence_rows_1115, positions, complete_mask)
 
-    # ---------------- 11.18 ----------------
     unidentified_events = 0
     per_case_1118 = pd.DataFrame(columns=[CASE_COLUMN, RESOURCE_COLUMN, "complete_count"])
     ids_1118 = []

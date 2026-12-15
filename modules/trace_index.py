@@ -30,7 +30,7 @@ def case_order(df):
     ts = df[TIMESTAMP]
     if isinstance(ts.dtype, pd.DatetimeTZDtype) or pd.api.types.is_datetime64_any_dtype(ts):
         keys = ts.to_numpy(dtype="datetime64[ns]").view("int64").copy()
-        keys[ts.isna().to_numpy()] = np.iinfo("int64").max   # NaT di akhir (na_position='last')
+        keys[ts.isna().to_numpy()] = np.iinfo("int64").max
     else:
         keys = pd.to_datetime(ts, utc=True, errors="coerce")
         nat = keys.isna().to_numpy()

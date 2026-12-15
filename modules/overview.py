@@ -11,10 +11,8 @@ def generate_overview(dataframe):
     if dataframe.empty:
         raise ValueError("Event log tidak memiliki event.")
 
-    # 1. Total event
     total_events = len(dataframe)
 
-    # 2. Frekuensi aktivitas
     activity_frequency = (
         dataframe[ACTIVITY_COLUMN]
         .value_counts()
@@ -22,12 +20,10 @@ def generate_overview(dataframe):
         .reset_index(name="Frequency")
     )
 
-    # 3. Rentang waktu event log
     timestamps = dataframe[TIMESTAMP_COLUMN]
     start_date = timestamps.min()
     end_date = timestamps.max()
 
-    # 4. Durasi setiap case
     case_durations = (
         dataframe.groupby(CASE_COLUMN, sort=False)
         .agg(
@@ -39,7 +35,6 @@ def generate_overview(dataframe):
         .reset_index()
     )
 
-    # 5. Validasi kelengkapan timestamp setiap case
     incomplete = (
         case_durations["valid_timestamp_count"]
         != case_durations["total_events"]
@@ -64,7 +59,6 @@ def generate_overview(dataframe):
         })
     )
 
-    # 6. Rata-rata cycle time
     valid_durations = case_durations["duration_days"].dropna()
 
     average_cycle_time = (
@@ -73,7 +67,6 @@ def generate_overview(dataframe):
         else None
     )
 
-    # 7. Ringkasan hasil
     total_cases = len(case_durations)
 
     return {

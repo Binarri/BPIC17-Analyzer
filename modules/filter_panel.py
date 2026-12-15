@@ -77,7 +77,7 @@ def _fill_counts(widget, counts):
     widget.clear()
     for value, n in counts.items():
         item = QListWidgetItem(f"{value}   ({int(n):,})")
-        item.setData(256, str(value))  # Qt.UserRole
+        item.setData(256, str(value))
         widget.addItem(item)
 
 
@@ -126,7 +126,6 @@ class FilterPanel(QWidget):
         root.setContentsMargins(18, 16, 18, 16)
         root.setSpacing(14)
 
-        # ---------------- kiri: editor filter ----------------
         editor = QFrame()
         editor.setObjectName("panel")
         e_layout = QVBoxLayout(editor)
@@ -152,7 +151,6 @@ class FilterPanel(QWidget):
         e_layout.addWidget(self.add_button)
         root.addWidget(editor, 3)
 
-        # ---------------- kanan: tumpukan ----------------
         stack_panel = QFrame()
         stack_panel.setObjectName("panel")
         s_layout = QVBoxLayout(stack_panel)
@@ -181,9 +179,6 @@ class FilterPanel(QWidget):
 
         self.setEnabled(False)
 
-    # ------------------------------------------------------------------
-    # Editor builders
-    # ------------------------------------------------------------------
     def _build_timeframe(self):
         w = QWidget()
         form = QFormLayout(w)
@@ -286,9 +281,6 @@ class FilterPanel(QWidget):
         form.addRow("Aksi:", self.fo_keep)
         return w
 
-    # ------------------------------------------------------------------
-    # Data & options
-    # ------------------------------------------------------------------
     def set_log(self, dataframe):
         """Dipanggil saat event log baru diimpor: tumpukan dikosongkan."""
         self.raw_df = dataframe
@@ -379,9 +371,6 @@ class FilterPanel(QWidget):
         if self.type_combo.currentData() == "variation":
             self._refresh_variants()
 
-    # ------------------------------------------------------------------
-    # Stack operations
-    # ------------------------------------------------------------------
     def current_spec(self):
         kind = self.type_combo.currentData()
         if kind == "timeframe":

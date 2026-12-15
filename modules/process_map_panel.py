@@ -141,7 +141,6 @@ class ProcessMapPanel(QWidget):
         self._update_slider_labels()
         self._set_enabled(False)
 
-    # ------------------------------------------------------------------
     def _set_enabled(self, enabled):
         for w in (self.metric_combo, self.act_slider, self.path_slider):
             w.setEnabled(self.dataframe is not None)
@@ -182,7 +181,7 @@ class ProcessMapPanel(QWidget):
 
     def _on_rendered(self, request_id, process_map, svg):
         if request_id != self._request_id:
-            return  # pengaturan sudah berubah; abaikan hasil lama
+            return
         renderer = QSvgRenderer(QByteArray(svg))
         if not renderer.isValid():
             self._on_failed(request_id, "SVG peta proses tidak valid.")

@@ -115,7 +115,7 @@ class PetriNetViewer(QFrame):
     def __init__(self, title="Visualisasi Petri Net", parent=None):
         super().__init__(parent)
         self.setObjectName("panel")
-        self._model = None          # hasil discovery yang sedang digambar
+        self._model = None
         self._svg_bytes = None
         self._renderer = None
         self._worker = None
@@ -182,7 +182,6 @@ class PetriNetViewer(QFrame):
 
         self._set_controls_enabled(False)
 
-    # ------------------------------------------------------------------
     def _set_controls_enabled(self, enabled):
         for button in (
             self.zoom_in_button, self.zoom_out_button, self.fit_button,
@@ -199,7 +198,7 @@ class PetriNetViewer(QFrame):
 
     def clear(self, message="Belum ada model. Jalankan discovery terlebih dahulu."):
         """Kosongkan gambar (dipanggil saat discovery baru dimulai, gagal, atau dataset diganti)."""
-        self._request_id += 1      # hasil render lama yang masih berjalan diabaikan
+        self._request_id += 1
         self._model = None
         self._clear_scene()
         self._set_controls_enabled(False)
@@ -225,7 +224,7 @@ class PetriNetViewer(QFrame):
 
     def _on_rendered(self, request_id, rendered):
         if request_id != self._request_id or self._model is None:
-            return  # model sudah diganti; jangan tampilkan gambar lama
+            return
         renderer = QSvgRenderer(QByteArray(rendered["content"]))
         if not renderer.isValid():
             self._on_render_failed(request_id, "SVG hasil Graphviz tidak valid.")

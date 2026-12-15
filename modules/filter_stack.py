@@ -40,8 +40,6 @@ FOLLOWER_RELATIONS = ("directly", "eventually")
 
 def _ordered(df):
     """Event terurut per case lalu timestamp (stabil) + posisi dalam case (_pos)."""
-    # Sama dengan sort_values([CASE, TIMESTAMP], kind="stable"), tetapi memakai
-    # kode integer (np.lexsort) sehingga jauh lebih cepat untuk log besar.
     order, _, starts, ends = case_order(df)
     out = df.iloc[order]
     lengths = ends - starts
@@ -76,9 +74,6 @@ def variant_table(df):
     return table
 
 
-# ----------------------------------------------------------------------
-# Filter individual
-# ----------------------------------------------------------------------
 def filter_timeframe(df, start=None, end=None, mode="intersecting"):
     if mode not in TIMEFRAME_MODES:
         raise ValueError(f"Mode timeframe tidak dikenal: {mode}")
@@ -102,7 +97,7 @@ def filter_timeframe(df, start=None, end=None, mode="intersecting"):
         keep = ok_start & ((lo <= end) if end is not None else True)
     elif mode == "completed":
         keep = ok_end & ((hi >= start) if start is not None else True)
-    else:  # intersecting: ada minimal satu event di dalam rentang
+    else:
         keep = df.loc[inside, CASE].drop_duplicates()
         return _keep_cases(df, keep)
     return _keep_cases(df, bounds.index[keep])
@@ -143,7 +138,6 @@ def filter_endpoints(df, start_activities=None, end_activities=None, mode="disca
             keep &= last.isin(ends)
         return _keep_cases(df, first.index[keep])
 
-    # trim: dari kemunculan pertama aktivitas awal sampai kemunculan terakhir aktivitas akhir
     pos = ordered["_pos"]
     first_start = (pos.where(acts.isin(starts)) if starts else pos).groupby(ordered[CASE], sort=False).min()
     last_end = (pos.where(acts.isin(ends)) if ends else pos).groupby(ordered[CASE], sort=False).max()
@@ -167,7 +161,7 @@ def filter_attribute(df, column, values, mode="keep_events"):
     cases_hit = set(df.loc[hit, CASE])
     if mode == "mandatory":
         return _keep_cases(df, cases_hit)
-    return df[~df[CASE].isin(cases_hit)]  # forbidden
+    return df[~df[CASE].isin(cases_hit)]
 
 
 def filter_variation(df, mode="top_n", n=None, min_cases=None, selected=None):

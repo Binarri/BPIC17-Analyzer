@@ -85,14 +85,11 @@ class Workspace:
         return len(self._objects)
 
 
-# ----------------------------------------------------------------------
-# Actions (plugin)
-# ----------------------------------------------------------------------
 @dataclass
 class Param:
     key: str
     label: str
-    kind: str  # "float" | "int"
+    kind: str
     default: float
     minimum: float = 0.0
     maximum: float = 1.0
@@ -105,9 +102,9 @@ class Action:
     key: str
     name: str
     category: str
-    inputs: tuple  # ((slot_name, kind), ...)
+    inputs: tuple
     outputs: str
-    run: object  # callable(inputs: dict slot -> WorkspaceObject, params: dict, progress) -> list
+    run: object
     params: tuple = ()
     description: str = ""
 
@@ -151,7 +148,7 @@ def _run_soundness(inputs, params, progress=None):
     model = inputs["model"]
     soundness = check_soundness(*_model_tuple(model.data),
                                 timeout_seconds=int(params.get("timeout", 60)))
-    model.data["soundness"] = soundness  # ikut tampil di tabel perbandingan model
+    model.data["soundness"] = soundness
     data = {"model_name": model.name, "net": model.data["net"], "soundness": soundness}
     return [("soundness", f"Soundness — {model.name}", data, soundness["status"])]
 
@@ -189,7 +186,7 @@ def _run_quality(inputs, params, progress=None):
 
     log, model = inputs["log"], inputs["model"]
     quality = calculate_model_quality(log.data["dataframe"], *_model_tuple(model.data))
-    model.data["quality"] = quality  # ikut tampil di tabel perbandingan model
+    model.data["quality"] = quality
     quality = dict(quality)
     quality["log_name"], quality["model_name"] = log.name, model.name
     return [("quality", f"Kualitas — {model.name}", quality, f"4 dimensi pada log {log.name}")]
@@ -240,9 +237,6 @@ ACTIONS = (
         params=(
             Param("timeout_per_variant", "Batas waktu per varian (detik)", "float",
                   10.0, 1.0, 300.0, 1.0),
-            # Default 100 varian terbanyak: "semua" pada model dengan banyak
-            # silent transition (mis. Inductive Miner di Sepsis, 846 varian)
-            # bisa berjalan lebih dari 15 menit.
             Param("max_variants", "Maks. varian terbanyak (0 = semua, bisa sangat lama)", "int",
                   100, 0, 100000, 10),
         ),

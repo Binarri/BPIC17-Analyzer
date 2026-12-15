@@ -87,7 +87,6 @@ def write_xes_dataframe(dataframe, file_path, chunk_events=100_000):
             handle.write(f'\t<extension name="{name}" prefix="{prefix}" uri="{uri}" />\n')
         handle.write('\t<classifier name="Activity" keys="concept:name" />\n')
 
-        # Diproses per potongan case (±chunk_events event) agar memori tetap kecil.
         first_case = 0
         while first_case < len(starts):
             last_case = int(np.searchsorted(ends, ends[first_case] - 1 + chunk_events, side="right"))

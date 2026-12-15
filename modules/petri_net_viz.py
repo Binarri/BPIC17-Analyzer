@@ -102,7 +102,6 @@ def model_summary(net, initial_marking, final_marking):
 
 
 def _build_gviz(net, initial_marking, final_marking, fmt, rankdir):
-    # Kunci parameter sesuai pm4py.visualization.petri_net.variants.wo_decoration.Parameters
     parameters = {"format": fmt, "set_rankdir": rankdir}
     return pn_visualizer.apply(
         net,
@@ -131,7 +130,7 @@ def render_petri_net(net, initial_marking, final_marking, fmt="svg", rankdir=DEF
     gviz = _build_gviz(net, initial_marking, final_marking, fmt, rankdir)
     try:
         content = gviz.pipe(format=fmt)
-    except Exception as error:  # graphviz.ExecutableNotFound / CalledProcessError
+    except Exception as error:
         if "ExecutableNotFound" in type(error).__name__:
             raise GraphvizNotFoundError(GRAPHVIZ_INSTALL_HINT) from error
         raise RuntimeError(f"Graphviz gagal merender Petri net: {error}") from error

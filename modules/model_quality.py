@@ -14,14 +14,9 @@ import pm4py
 ACTIVITY_KEY = "concept:name"
 CASE_KEY = "case:concept:name"
 
-# Jumlah prefix acak yang diverifikasi ulang langsung dengan replay PM4Py asli
-# setiap kali precision dihitung dengan jalur cepat.
 PRECISION_SELF_CHECK_SAMPLES = 150
 
 
-# ----------------------------------------------------------------------
-# Persiapan log (dilakukan SEKALI, dipakai ulang oleh keempat metrik)
-# ----------------------------------------------------------------------
 class PreparedLog:
     """
     Representasi ringan event log untuk evaluasi kualitas.
@@ -36,7 +31,7 @@ class PreparedLog:
     """
 
     def __init__(self, traces, n_events):
-        self.traces = traces  # list[tuple[str, ...]]
+        self.traces = traces
         self.n_cases = len(traces)
         self.n_events = int(n_events)
         self._variants = None
@@ -77,7 +72,6 @@ def _traces_from_dataframe(df):
     activity_codes, activity_names = pd.factorize(df[ACTIVITY_KEY], sort=False)
     names = np.asarray(activity_names, dtype=object)
 
-    # Pengurutan stabil: urutan baris di dalam satu case tidak berubah.
     order = np.argsort(case_codes, kind="stable")
     sorted_cases = case_codes[order]
     sorted_activities = activity_codes[order]
@@ -96,7 +90,6 @@ def prepare_log(log):
                 raise ValueError(f"Atribut wajib tidak ditemukan: {column}")
         prepared = PreparedLog(_traces_from_dataframe(log), len(log))
         return prepared
-    # EventLog bawaan PM4Py
     traces = [tuple(event[ACTIVITY_KEY] for event in trace) for trace in log]
     prepared = PreparedLog(traces, sum(len(t) for t in traces))
     prepared._event_log = log
@@ -111,9 +104,6 @@ def _is_empty_log(log):
     return bool(getattr(log, "empty", False))
 
 
-# ----------------------------------------------------------------------
-# Percepatan replay PM4Py (hasil identik, hanya menghindari kerja berulang)
-# ----------------------------------------------------------------------
 _replay_state = threading.local()
 _patch_lock = threading.Lock()
 _patched = False
@@ -219,8 +209,6 @@ def _install_replay_patches():
                 result = original_apply(
                     log, net, initial_marking, final_marking, **kwargs
                 )
-                # Simpan referensi kuat ke objek input agar id() tidak dipakai
-                # ulang oleh objek lain selama entri cache masih hidup.
                 share[key] = (result, log, net, initial_marking, final_marking)
             return share[key][0]
 
@@ -317,7 +305,6 @@ def _replay_prefixes(prefixes, net, initial_marking, final_marking):
             trace.append(Event({ACTIVITY_KEY: activity}))
         log.append(trace)
 
-    # Batch prefix bersifat sementara: jangan masuk cache replay bersama.
     shared = getattr(_replay_state, "tbr_share", None)
     _replay_state.tbr_share = None
     try:
@@ -364,7 +351,6 @@ def _precision_prefix_states(prepared, net, initial_marking, final_marking):
         get_visible_transitions_eventually_enabled_by_marking,
     )
 
-    # --- 1. Pohon prefix + frekuensi + aktivitas berikutnya --------------
     children = [{}]
     parent = [-1]
     via = [None]
@@ -393,14 +379,13 @@ def _precision_prefix_states(prepared, net, initial_marking, final_marking):
                     levels.setdefault(i + 1, []).append(child)
                 node = child
 
-    # --- 2. Penelusuran per level dengan memoisasi (marking, aktivitas) ---
     ROOT = 0
-    state = [None] * len(children)  # None = tidak fit; selain itu id kelas
+    state = [None] * len(children)
     state[ROOT] = ROOT
     class_labels = {ROOT: None}
     class_rep = {ROOT: ()}
     class_by_key = {}
-    transitions = {}  # (kelas, aktivitas) -> id kelas | -1 (tidak fit)
+    transitions = {}
 
     for level in sorted(levels):
         pending = {}
@@ -422,7 +407,7 @@ def _precision_prefix_states(prepared, net, initial_marking, final_marking):
                 if outcome is None:
                     transitions[key] = -1
                     continue
-                class_key = outcome  # (marking, label)
+                class_key = outcome
                 class_id = class_by_key.get(class_key)
                 if class_id is None:
                     class_id = len(class_by_key) + 1
@@ -438,13 +423,12 @@ def _precision_prefix_states(prepared, net, initial_marking, final_marking):
             class_id = transitions[(parent_class, via[node])]
             state[node] = None if class_id == -1 else class_id
 
-    # --- 3. Verifikasi acak langsung terhadap replay PM4Py ----------------
     non_root = list(range(1, len(children)))
     sample_size = min(PRECISION_SELF_CHECK_SAMPLES, len(non_root))
     if sample_size:
         rng = random.Random(0)
         chosen = rng.sample(non_root, sample_size)
-        chosen.extend(sorted(non_root, key=lambda n: depth[n])[-5:])  # prefix terdalam
+        chosen.extend(sorted(non_root, key=lambda n: depth[n])[-5:])
 
         def prefix_of(node):
             activities = []
@@ -465,7 +449,6 @@ def _precision_prefix_states(prepared, net, initial_marking, final_marking):
                 if state[node] is None or class_labels[state[node]] != outcome[1]:
                     raise _PrecisionVerificationError("transisi enabled tidak cocok")
 
-    # --- 4. Rumus precision (identik dengan PM4Py) ------------------------
     sum_at = 0
     sum_ee = 0
 
@@ -516,7 +499,7 @@ def calculate_precision(log, net, initial_marking, final_marking, exact=False):
                     prepared, net, initial_marking, final_marking
                 )
             method = "ETConformance (prefix-state cache, terverifikasi PM4Py)"
-        except Exception as error:  # fallback aman ke fungsi PM4Py asli
+        except Exception as error:
             print(
                 f"[MODEL QUALITY] jalur cepat precision dilewati "
                 f"({type(error).__name__}: {error}); memakai fungsi PM4Py.",
@@ -540,9 +523,6 @@ def calculate_precision(log, net, initial_marking, final_marking, exact=False):
     }
 
 
-# ----------------------------------------------------------------------
-# Generalization, Simplicity, dan integrasi empat dimensi kualitas (F12)
-# ----------------------------------------------------------------------
 def _validate_model_inputs(log, net, initial_marking, final_marking, *, needs_log):
     """Validasi input sesuai kebutuhan masing-masing metrik."""
     if needs_log and _is_empty_log(log):
@@ -618,7 +598,6 @@ def calculate_model_quality(
         else int(log[CASE_KEY].nunique())
     )
 
-    # Konversi log dilakukan SEKALI, dipakai ulang untuk keempat metrik.
     prepare_started = perf_counter()
     prepared = prepare_log(log)
     print(
@@ -661,8 +640,6 @@ def calculate_model_quality(
     print("Total events:", total_events)
     print("Total cases:", total_cases)
 
-    # fast_replay: cache replay PM4Py yang dipakai bersama oleh fitness dan
-    # generalization (hasil sama persis, hanya tidak dihitung dua kali).
     with fast_replay():
         for name, function, args in metrics:
             started = perf_counter()
@@ -675,7 +652,6 @@ def calculate_model_quality(
                 )
             else:
                 results[name] = _evaluate_metric(function, *args)
-                # Hanya hasil sukses yang disimpan; error bisa dicoba ulang.
                 if results[name]["error"] is None:
                     cached_metrics[name] = results[name]
 

@@ -99,9 +99,6 @@ def format_datetime_series(series):
     return converted.dt.strftime(DATETIME_FORMAT).fillna("-")
 
 
-# ======================================================================
-# MODEL TABEL CASE
-# ======================================================================
 class CaseTableModel(QAbstractTableModel):
     HEADERS = ["Case ID", "Start Time", "End Time", "Duration (Days)"]
 
@@ -161,9 +158,6 @@ class CaseTableModel(QAbstractTableModel):
         self.endResetModel()
 
 
-# ======================================================================
-# DIALOG RINCIAN CASE
-# ======================================================================
 class CaseDetailDialog(QDialog):
     COLUMN_LABELS = [
         (TIMESTAMP_COLUMN, "Timestamp"),
@@ -216,9 +210,6 @@ class CaseDetailDialog(QDialog):
         layout.addWidget(close_button)
 
 
-# ======================================================================
-# WORKERS
-# ======================================================================
 class ImportWorker(QThread):
     imported = Signal(object)
     overview_ready = Signal(object)
@@ -405,9 +396,6 @@ class ReworkAnalysisWorker(QThread):
             self.failed.emit(f"{type(error).__name__}: {error}")
 
 
-# ======================================================================
-# MAIN WINDOW
-# ======================================================================
 class MainWindow(QMainWindow):
     SIDEBAR_ITEMS = [
         ("Dashboard", "Ringkasan metrik dan statistik event log"),
@@ -444,8 +432,6 @@ class MainWindow(QMainWindow):
         self.result_rework = None
         self._case_groups = None
         self.sidebar_buttons = []
-        # Naik setiap kali log aktif berubah (impor / filter). Proses yang dimulai
-        # pada generasi lama hasilnya diabaikan agar tidak menimpa tampilan log baru.
         self.log_generation = 0
         self.job_generation = {}
         self.variants_dirty = False
@@ -460,9 +446,6 @@ class MainWindow(QMainWindow):
             return self.active_data["import"]["dataframe"]
         return None
 
-    # ------------------------------------------------------------------
-    # MAIN INTERFACE
-    # ------------------------------------------------------------------
     def build_interface(self):
         central = QWidget()
         self.setCentralWidget(central)
@@ -471,7 +454,6 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # 1. TOP NAVIGATION BAR
         navbar = QWidget()
         navbar.setObjectName("navbar")
         navbar.setFixedHeight(56)
@@ -494,7 +476,6 @@ class MainWindow(QMainWindow):
 
         root.addWidget(navbar)
 
-        # 2. BODY (SIDEBAR + MAIN CONTENT)
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
@@ -561,7 +542,6 @@ class MainWindow(QMainWindow):
         body.addWidget(content_wrapper, 1)
         root.addLayout(body, 1)
 
-        # 3. BOTTOM STATUS BAR
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
         self.status_dataset_lbl = QLabel("Dataset: Tidak ada")
@@ -672,9 +652,6 @@ class MainWindow(QMainWindow):
             QStatusBar { background-color: #FFFFFF; border-top: 1px solid #E2E8F0; color: #475569; }
         """)
 
-    # ------------------------------------------------------------------
-    # SIDEBAR
-    # ------------------------------------------------------------------
     def create_sidebar(self):
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")
@@ -685,7 +662,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(2)
 
         for idx, (label, _) in enumerate(self.SIDEBAR_ITEMS):
-            btn = QPushButton(label.replace("&", "&&"))  # '&' tampil literal, bukan mnemonic
+            btn = QPushButton(label.replace("&", "&&"))
             btn.setObjectName("sidebarBtn")
             btn.setCheckable(True)
             btn.clicked.connect(lambda checked=False, i=idx: self.show_page(i))
@@ -723,9 +700,6 @@ class MainWindow(QMainWindow):
         if self.pages.currentWidget() is self.variants_page and self.variants_dirty:
             self.load_variants()
 
-    # ------------------------------------------------------------------
-    # KOMPONEN BERSAMA
-    # ------------------------------------------------------------------
     def create_metric_card(self, grid, column, title):
         card = QFrame()
         card.setObjectName("metricCard")
@@ -835,9 +809,6 @@ class MainWindow(QMainWindow):
         finally:
             table.setUpdatesEnabled(True)
 
-    # ------------------------------------------------------------------
-    # 1. DASHBOARD PAGE (dengan Diagram Statistik)
-    # ------------------------------------------------------------------
     def create_overview_page(self):
         page = QWidget()
         page_layout = QVBoxLayout(page)
@@ -913,9 +884,6 @@ class MainWindow(QMainWindow):
         page_layout.addWidget(scroll)
         return page
 
-    # ------------------------------------------------------------------
-    # 2. FILTERS PAGE (Timeframe, Duration, Activity, Resource, Sequence)
-    # ------------------------------------------------------------------
     def create_filters_page(self):
         """Halaman Filters: tumpukan filter ala Disco (modules.filter_panel)."""
         self.filter_panel = FilterPanel()
@@ -944,9 +912,6 @@ class MainWindow(QMainWindow):
         if hasattr(self, "on_active_log_changed"):
             self.on_active_log_changed()
 
-    # ------------------------------------------------------------------
-    # 3. PROCESS ANALYSIS (Rework & Resource Repetition)
-    # ------------------------------------------------------------------
     def create_rework_analysis_page(self):
         page = QWidget()
         page_layout = QVBoxLayout(page)
@@ -1029,7 +994,7 @@ class MainWindow(QMainWindow):
 
     def on_rework_succeeded(self, result):
         if not self.job_is_current("rework"):
-            return  # log aktif sudah berganti selama analisis berjalan
+            return
         self.result_rework = result
         self.metric_rework_cases.setText(f"{result['ex_1115']['total_cases']:,}")
         self.metric_rework_same_res.setText(f"{result['ex_1118']['total_cases']:,}")
@@ -1056,9 +1021,6 @@ class MainWindow(QMainWindow):
         if file_path:
             self.result_rework["ex_1115"]["per_case"].to_csv(file_path, index=False)
 
-    # ------------------------------------------------------------------
-    # 4. DISCOVERY HUB (Alpha & Inductive Miner)
-    # ------------------------------------------------------------------
     def create_discovery_hub_page(self):
         tabs = QTabWidget()
         tabs.addTab(self.wrap_in_scroll(self.create_alpha_page()), "Alpha Miner")
@@ -1203,9 +1165,6 @@ class MainWindow(QMainWindow):
         page_layout.addWidget(self.inductive_viewer, 1)
         return page
 
-    # ------------------------------------------------------------------
-    # 5. CASE EXPLORER, DATASET & SETTINGS
-    # ------------------------------------------------------------------
     def create_case_explorer_page(self):
         page = QWidget()
         page_layout = QVBoxLayout(page)
@@ -1300,9 +1259,6 @@ class MainWindow(QMainWindow):
         layout.addStretch()
         return page
 
-    # ------------------------------------------------------------------
-    # HANDLERS: IMPORT & OVERVIEW
-    # ------------------------------------------------------------------
     def choose_xes_file(self):
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Pilih Event Log XES", str(Path.cwd()), "XES Files (*.xes *.xes.gz)"
@@ -1479,9 +1435,6 @@ class MainWindow(QMainWindow):
         if switch_page:
             self.show_page(0)
 
-    # ------------------------------------------------------------------
-    # HANDLERS: CASE EXPLORER, ALPHA & INDUCTIVE
-    # ------------------------------------------------------------------
     def get_case_groups(self):
         if self._case_groups is None:
             df = self.get_active_dataframe()
@@ -1553,7 +1506,7 @@ class MainWindow(QMainWindow):
             )
             return
         self.result_alpha = result
-        self.job_generation.pop("alpha_quality", None)  # kualitas model lama tidak berlaku lagi
+        self.job_generation.pop("alpha_quality", None)
         self.alpha_status_label.setText(f"Alpha Miner selesai untuk log: {self.active_log_name()}")
         self.alpha_algorithm_value.setText(result["algorithm"])
         self.alpha_cases_value.setText(f"{result['total_cases']:,}")
@@ -1584,8 +1537,6 @@ class MainWindow(QMainWindow):
         worker.succeeded.connect(on_succeeded)
         worker.failed.connect(self.on_quality_failed)
         worker.finished.connect(thread.quit)
-        # Referensi disimpan sampai thread selesai: worker yang dibuang saat
-        # masih berjalan akan menutup aplikasi (lihat modules/qt_workers.py).
         job = (thread, worker)
         self._quality_jobs = getattr(self, "_quality_jobs", set())
         self._quality_jobs.add(job)
@@ -1604,8 +1555,8 @@ class MainWindow(QMainWindow):
 
     def on_alpha_quality_succeeded(self, result):
         if self.result_alpha is None or not self.job_is_current("alpha_quality"):
-            return  # model/log sudah berganti selama perhitungan
-        self.result_alpha["quality"] = result  # dipakai tabel perbandingan Workspace
+            return
+        self.result_alpha["quality"] = result
         for k, lbl in [
             ("fitness", self.alpha_fitness_value),
             ("precision", self.alpha_precision_value),
@@ -1635,7 +1586,7 @@ class MainWindow(QMainWindow):
             )
             return
         self.result_inductive = result
-        self.job_generation.pop("inductive_quality", None)  # kualitas model lama tidak berlaku lagi
+        self.job_generation.pop("inductive_quality", None)
         self.inductive_status_label.setText(f"Inductive Miner selesai untuk log: {self.active_log_name()}")
         self.inductive_algorithm_value.setText(result["algorithm"])
         self.inductive_cases_value.setText(f"{result['total_cases']:,}")
@@ -1666,7 +1617,7 @@ class MainWindow(QMainWindow):
 
     def on_inductive_quality_succeeded(self, result):
         if self.result_inductive is None or not self.job_is_current("inductive_quality"):
-            return  # model/log sudah berganti selama perhitungan
+            return
         self.result_inductive["quality"] = result
         for k, lbl in [
             ("fitness", self.inductive_fitness_value),
@@ -1678,9 +1629,6 @@ class MainWindow(QMainWindow):
             lbl.setText(f"{val:.6f}" if val is not None else "N/A")
         self.inductive_quality_button.setEnabled(True)
 
-    # ------------------------------------------------------------------
-    # HEURISTICS MINER
-    # ------------------------------------------------------------------
     def create_heuristics_page(self):
         page = QWidget()
         page_layout = QVBoxLayout(page)
@@ -1779,7 +1727,7 @@ class MainWindow(QMainWindow):
             )
             return
         self.result_heuristics = result
-        self.job_generation.pop("heuristics_quality", None)  # kualitas model lama tidak berlaku lagi
+        self.job_generation.pop("heuristics_quality", None)
         self.heuristics_status_label.setText(f"Heuristics Miner selesai untuk log: {self.active_log_name()}")
         self.heuristics_algorithm_value.setText(result["algorithm"])
         self.heuristics_cases_value.setText(f"{result['total_cases']:,}")
@@ -1805,16 +1753,13 @@ class MainWindow(QMainWindow):
 
     def on_heuristics_quality_succeeded(self, result):
         if self.result_heuristics is None or not self.job_is_current("heuristics_quality"):
-            return  # model/log sudah berganti selama perhitungan
+            return
         self.result_heuristics["quality"] = result
         for key, label in self.heuristics_quality_labels.items():
             value = result[key]["value"]
             label.setText(f"{value:.6f}" if value is not None else "N/A")
         self.heuristics_quality_button.setEnabled(True)
 
-    # ------------------------------------------------------------------
-    # WORKSPACE (ProM)
-    # ------------------------------------------------------------------
     def create_workspace_page(self):
         self.workspace_panel = WorkspacePanel()
         self.workspace_panel.set_active_log_provider(
@@ -1840,9 +1785,6 @@ class MainWindow(QMainWindow):
         events = events.sort_values(TIMESTAMP_COLUMN, kind="stable")
         CaseDetailDialog(self, case_id, events).exec()
 
-    # ------------------------------------------------------------------
-    # TAHAP 2: PROCESS MAPS, VARIANTS, PERFORMANCE & EXPORT
-    # ------------------------------------------------------------------
     def create_process_maps_page(self):
         """Process Maps: peta proses interaktif ala Disco (modules.process_map_panel)."""
         self.process_map_panel = ProcessMapPanel()
@@ -1859,7 +1801,6 @@ class MainWindow(QMainWindow):
             self.side_cases.setText(f"Cases: {active[CASE_COLUMN].nunique():,}{suffix}")
             self.side_events.setText(f"Events: {len(active):,}{suffix}")
         self.reset_analysis_results()
-        # Variants dihitung ulang sekarang bila halamannya terbuka, atau saat dibuka nanti.
         self.variants_table.setRowCount(0)
         self.variants_dirty = active is not None
         if self.variants_dirty and self.pages.currentWidget() is self.variants_page:
@@ -1916,8 +1857,6 @@ class MainWindow(QMainWindow):
         self.refresh_variants_btn = QPushButton("Analyze Variants")
         self.refresh_variants_btn.setEnabled(False)
         self.refresh_variants_btn.clicked.connect(self.load_variants)
-        # Varian kini dihitung otomatis saat halaman dibuka / log aktif berubah,
-        # jadi tombol manual tidak ditampilkan lagi.
         self.refresh_variants_btn.setVisible(False)
         top.addWidget(self.refresh_variants_btn)
         self.variants_info = QLabel("Varian dihitung otomatis dari log aktif (ikut filter). Impor dataset terlebih dahulu.")
@@ -2021,6 +1960,4 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
-    # finish_application: perhitungan yang masih berjalan saat jendela ditutup
-    # tidak membuat Qt crash ketika proses keluar.
     sys.exit(finish_application(app.exec()))

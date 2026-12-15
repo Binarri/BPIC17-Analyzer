@@ -157,8 +157,6 @@ class InductiveSoundnessWorker(QThread):
                 flush=True,
             )
 
-            # Soundness diperiksa dengan pm4py.check_soundness (WOFLAN)
-            # melalui modules.soundness; timeout -> status N/A.
             from modules.soundness import check_soundness
 
             soundness_started = perf_counter()

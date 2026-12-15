@@ -75,7 +75,7 @@ class StatisticsWorker(QThread):
     def run(self):
         try:
             df = self.dataframe
-            cases = case_table(df)  # dipakai bersama tiga perhitungan di bawah
+            cases = case_table(df)
             result = {
                 "overview": overview_stats(df, cases),
                 "cases": cases,
@@ -151,7 +151,6 @@ class StatisticsPanel(QWidget):
         self.tabs.addTab(self._build_attributes(), "Attributes")
         root.addWidget(self.tabs, 1)
 
-    # ------------------------------------------------------------------
     def _build_overview(self):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -228,7 +227,6 @@ class StatisticsPanel(QWidget):
         layout.addWidget(self.attr_table, 1)
         return page
 
-    # ------------------------------------------------------------------
     def set_log(self, dataframe):
         self.dataframe = dataframe
         self.refresh()

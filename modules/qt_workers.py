@@ -18,7 +18,7 @@ import os
 
 from PySide6.QtCore import QTimer
 
-_RUNNING = set()   # semua thread yang dimulai lewat modul ini dan belum selesai
+_RUNNING = set()
 
 
 def _register(owner, thread):
@@ -27,8 +27,6 @@ def _register(owner, thread):
     _RUNNING.add(thread)
 
     def release():
-        # Ditunda ke putaran event loop berikutnya agar objek tidak dihapus
-        # di tengah pemrosesan sinyal finished miliknya sendiri.
         def drop():
             live.discard(thread)
             _RUNNING.discard(thread)
@@ -94,5 +92,5 @@ def _hard_exit(exit_code):
 def _alive(thread):
     try:
         return thread.isRunning()
-    except RuntimeError:   # objek C++ sudah dihapus
+    except RuntimeError:
         return False

@@ -53,7 +53,6 @@ def discover_heuristics(dataframe, dependency_threshold=0.5, and_threshold=0.65,
     }
 
     started = perf_counter()
-    # Salinan dangkal: PM4Py menambahkan kolom 'start_timestamp' ke input.
     net, initial_marking, final_marking = pm4py.discover_petri_net_heuristics(
         dataframe.copy(deep=False), **parameters
     )
