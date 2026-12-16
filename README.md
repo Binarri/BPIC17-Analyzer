@@ -58,6 +58,7 @@ BPIC17-Analyzer/
 │   ├── __init__.py
 │   ├── importer.py
 │   ├── xes_fast.py
+│   ├── timezones.py
 │   ├── csv_import.py
 │   ├── csv_mapping_dialog.py
 │   ├── overview.py
@@ -68,6 +69,7 @@ BPIC17-Analyzer/
 │   ├── process_map_panel.py
 │   ├── statistics.py
 │   ├── statistics_panel.py
+│   ├── event_table.py
 │   ├── variants.py
 │   ├── trace_index.py
 │   ├── exporter.py
@@ -112,6 +114,7 @@ BPIC17-Analyzer/
     ├── test_petri_net_viz.py
     ├── test_xes_fast.py
     ├── test_trace_index.py
+    ├── test_timezone_range_events.py
     ├── test_app_sync.py
     └── test_qt_workers.py
 ```
@@ -125,6 +128,8 @@ Keterangan:
 - `data_uji/`: Skrip pembuat dataset simulasi kecil untuk testing manual (`python data_uji/buat_data_uji.py`).
 - `modules/xes_fast.py`: Pembaca XES streaming (hasil sama dengan `pm4py.read_xes`, ±3x lebih cepat pada log besar).
 - `modules/trace_index.py`: Pengurutan trace per case berbasis kode integer untuk varian, statistik, dan filter.
+- `modules/timezones.py`: Deteksi zona waktu asli log dari offset timestamp XES (mis. Europe/Amsterdam) dan konversi jam lokal ↔ UTC.
+- `modules/event_table.py`: Tabel data event log aktif (tab Events di Statistics) dengan timestamp pada zona waktu asli.
 - `modules/qt_workers.py`: Penjaga referensi QThread agar aplikasi tidak tertutup saat permintaan beruntun.
 
 ## Fitur Utama
@@ -133,24 +138,24 @@ Aplikasi bersifat *general-purpose*: semua fitur bekerja pada event log apa pun 
 
 1. **Dashboard**: Ringkasan metrik (*Total Cases*, *Total Events*, *Average Cycle Time*, *Date Range*), grafik *Top 15 Activities*, *Events Over Time*, *Case Duration Distribution*, dan tabel durasi *case*.
 2. **Event Logs** (ala Disco):
-   - Impor `.xes` maupun `.xes.gz` langsung (tanpa ekstrak).
+   - Impor `.xes` maupun `.xes.gz` langsung (tanpa ekstrak). **Zona waktu asli** log dideteksi otomatis dari offset timestamp (mis. `+01:00`/`+02:00` → Europe/Amsterdam) dan ditampilkan.
    - Impor **CSV dengan pemetaan kolom**: pratinjau data, pilih kolom untuk *Case ID*, *Activity*, *Timestamp* (wajib) serta *Resource* dan *Lifecycle* (opsional); pemisah kolom dan format timestamp dapat diatur. Kolom lain tetap menjadi atribut event. Data diformat dengan `pm4py.format_dataframe`.
 3. **Process Discovery** (ala ProM): *Alpha Miner*, *Inductive Miner*, dan *Heuristics Miner*, lengkap dengan visualisasi *Petri net*, pemeriksaan *soundness*, serta 4 dimensi kualitas model (*Fitness*, *Precision*, *Generalization*, *Simplicity*).
    - *Inductive Miner*: parameter **noise threshold** (0.0 = baseline IM standar; > 0 = *Inductive Miner - infrequent*).
    - *Heuristics Miner*: parameter *dependency*, *AND*, dan *loop-2 threshold* (default PM4Py/ProM 0.5 / 0.65 / 0.5).
 4. **Process Maps** (ala Disco): peta proses interaktif dengan **slider % aktivitas dan % path** (penyederhanaan memakai `filter_dfg_on_activities_percentage` dan `filter_dfg_on_paths_percentage` PM4Py), metrik **frekuensi absolut / frekuensi case** dan **performa mean / median / total / max**, zoom, fit, ekspor PNG/SVG.
 5. **Process Analysis**: Analisis pengulangan aktivitas (*rework*) berdasarkan *lifecycle* `complete` dan pengulangan oleh *resource* yang sama.
-6. **Statistics** (ala Disco): kartu ringkasan (cases, events, aktivitas, varian, durasi rata-rata/median/min–max, event per case), grafik *events over time*, *active cases over time*, distribusi durasi case dan event per case (periode harian/mingguan/bulanan), serta tabel **Activities**, **Resources**, **Cases** (dengan varian dan urutan aktivitas), dan **Attributes** untuk atribut apa pun.
+6. **Statistics** (ala Disco): kartu ringkasan (cases, events, aktivitas, varian, durasi rata-rata/median/min–max, event per case), grafik *events over time*, *active cases over time*, distribusi durasi case dan event per case (periode harian/mingguan/bulanan), serta tabel **Events** (data event log aktif, timestamp pada zona waktu asli, cari Case ID), **Activities**, **Resources**, **Cases** (dengan varian dan urutan aktivitas), dan **Attributes** untuk atribut apa pun.
 7. **Variants**: daftar varian jalur proses beserta persentase dan rata-rata durasi.
 8. **Filters** (ala Disco): **tumpukan filter** yang diterapkan berurutan, setiap langkah menampilkan sisa case (%) dan event:
-   - *Timeframe*: contained, intersecting, started, completed, atau trim.
+   - *Timeframe*: contained, intersecting, started, completed, atau trim; batas waktu (presisi milidetik, inklusif) dibaca pada **zona waktu asli log** (default), UTC, atau WIB.
    - *Performance*: durasi case atau jumlah event per case.
    - *Endpoints*: aktivitas awal/akhir, buang case atau potong (*trim*).
-   - *Attribute*: atribut apa pun (aktivitas, resource, kolom lain) dengan mode simpan/buang event atau case wajib/terlarang memuat nilai.
+   - *Attribute*: atribut apa pun (aktivitas, resource, kolom lain) dengan mode simpan/buang event, case wajib/terlarang memuat nilai, atau **rentang angka** min–maks inklusif (juga untuk atribut teks berisi angka, mis. `AMOUNT_REQ`).
    - *Variation*: N varian teratas, varian dengan minimal K case, atau varian terpilih.
    - *Follower*: A *directly*/*eventually* diikuti B, simpan atau buang (*never follows*).
 
-   Hasil filter berlaku untuk Dashboard, Process Maps, Statistics, Case Explorer, Discovery, dan Export.
+   Ringkasan filter menampilkan jumlah case, event, aktivitas unik, dan varian log aktif. Hasil filter berlaku untuk Dashboard, Process Maps, Statistics, Case Explorer, Discovery, dan Export.
 9. **Workspace (ProM)**: konsep *resource* dan *action* seperti ProM.
    - *Workspace* berisi event log (otomatis saat impor, atau log aktif hasil filter), Petri net (hasil discovery atau **impor PNML**), dan hasil analisis.
    - *Actions*: Alpha / Inductive / Heuristics Miner, *Analyze with Woflan* (soundness), *Replay log: token-based*, *Replay log: alignments*, dan *Evaluate model quality*. Action yang inputnya belum tersedia dinonaktifkan; hasil action masuk kembali ke workspace.

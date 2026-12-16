@@ -1,5 +1,5 @@
 """
-Panel Statistics ala Disco: Overview, Activities, Resources, Cases, Attributes.
+Panel Statistics ala Disco: Overview, Events, Activities, Resources, Cases, Attributes.
 
 Seluruh angka dihitung dari log aktif (setelah filter) oleh modules.statistics
 di background thread. Tabel dapat diurutkan per kolom; double-click pada tab
@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modules.event_table import EventTableWidget
+from modules.timezones import to_local
 from modules.qt_workers import start_worker
 from modules.statistics import (
     active_cases_over_time,
@@ -56,8 +58,12 @@ class SortItem(QTableWidgetItem):
             return str(self.sort_value) < str(other.sort_value)
 
 
-def _fmt_dt(value):
-    return value.strftime(DATETIME_FORMAT) if pd.notna(value) else "-"
+def _fmt_dt(value, zone=None):
+    if not pd.notna(value):
+        return "-"
+    if zone and getattr(value, "tzinfo", None) is not None:
+        value = to_local(value, zone)
+    return value.strftime(DATETIME_FORMAT)
 
 
 def _fmt_days(value):
@@ -122,6 +128,7 @@ class StatisticsPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.dataframe = None
+        self.source_timezone = None
         self.result = None
         self._worker = None
         self._request_id = 0
@@ -143,6 +150,8 @@ class StatisticsPanel(QWidget):
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_overview(), "Overview")
+        self.event_table = EventTableWidget()
+        self.tabs.addTab(self.event_table, "Events")
         self.activity_table = _table(["Activity", "Frequency", "Relative (%)", "Cases", "Case (%)", "Pertama", "Terakhir"])
         self.tabs.addTab(self.activity_table, "Activities")
         self.resource_table = _table(["Resource", "Frequency", "Relative (%)", "Cases", "Jumlah aktivitas", "Aktivitas tersering"])
@@ -227,8 +236,10 @@ class StatisticsPanel(QWidget):
         layout.addWidget(self.attr_table, 1)
         return page
 
-    def set_log(self, dataframe):
+    def set_log(self, dataframe, source_timezone=None):
         self.dataframe = dataframe
+        self.source_timezone = source_timezone
+        self.event_table.set_log(dataframe, source_timezone)
         self.refresh()
 
     def refresh(self, *_):
@@ -261,15 +272,15 @@ class StatisticsPanel(QWidget):
         )
         self.cards["epc"].setText(f"{ov['mean_events_per_case']:,.2f}" if ov["mean_events_per_case"] else "-")
         self.cards["resources"].setText(f"{ov['resources']:,}" if ov["resources"] is not None else "tidak ada")
-        self.cards["start"].setText(_fmt_dt(ov["start"]))
-        self.cards["end"].setText(_fmt_dt(ov["end"]))
+        self.cards["start"].setText(_fmt_dt(ov["start"], self.source_timezone))
+        self.cards["end"].setText(_fmt_dt(ov["end"], self.source_timezone))
         self._draw_charts(result)
 
         _fill(self.activity_table, [
             [(str(r.activity), str(r.activity)), (f"{r.frequency:,}", r.frequency),
              (f"{r.relative_pct:.2f}", r.relative_pct), (f"{r.cases:,}", r.cases),
-             (f"{r.case_pct:.2f}", r.case_pct), (_fmt_dt(r.first_seen), str(r.first_seen)),
-             (_fmt_dt(r.last_seen), str(r.last_seen))]
+             (f"{r.case_pct:.2f}", r.case_pct), (_fmt_dt(r.first_seen, self.source_timezone), str(r.first_seen)),
+             (_fmt_dt(r.last_seen, self.source_timezone), str(r.last_seen))]
             for r in result["activities"].itertuples(index=False)
         ])
         res = result["resources"]
@@ -281,8 +292,8 @@ class StatisticsPanel(QWidget):
             for r in res.itertuples(index=False)
         ])
         _fill(self.case_table, [
-            [(str(r.case), str(r.case)), (f"{r.events:,}", r.events), (_fmt_dt(r.start), str(r.start)),
-             (_fmt_dt(r.end), str(r.end)),
+            [(str(r.case), str(r.case)), (f"{r.events:,}", r.events), (_fmt_dt(r.start, self.source_timezone), str(r.start)),
+             (_fmt_dt(r.end, self.source_timezone), str(r.end)),
              (f"{r.duration_days:,.2f}" if pd.notna(r.duration_days) else "-", r.duration_days if pd.notna(r.duration_days) else -1.0),
              (f"Variant {r.variant}", r.variant), (str(r.trace), str(r.trace))]
             for r in result["cases"].itertuples(index=False)

@@ -12,8 +12,10 @@ Jenis filter (nama mengikuti Disco):
 - endpoints  : aktivitas awal/akhir; mode discard (buang case yang tidak sesuai)
                atau trim (potong event sebelum awal / sesudah akhir).
 - attribute  : atribut apa pun (activity, resource, kolom lain); mode
-               keep_events / remove_events (level event) atau mandatory /
-               forbidden (level case).
+               keep_events / remove_events (level event), mandatory /
+               forbidden (level case), atau range (level case: nilai angka
+               min–maks inklusif, cocok untuk atribut case seperti AMOUNT_REQ
+               yang di XES tersimpan sebagai teks).
 - variation  : varian (urutan aktivitas); mode top_n, min_cases, atau selected.
 - follower   : A diikuti B secara directly / eventually; keep (case yang cocok)
                atau remove (never followed).
@@ -24,6 +26,7 @@ Urutan event per case: timestamp, stabil terhadap urutan baris asal.
 import numpy as np
 import pandas as pd
 
+from modules.timezones import describe as describe_timezone, to_local
 from modules.trace_index import case_order, case_traces
 
 CASE = "case:concept:name"
@@ -33,7 +36,7 @@ VARIANT_SEPARATOR = " → "
 
 TIMEFRAME_MODES = ("contained", "intersecting", "started", "completed", "trim")
 ENDPOINT_MODES = ("discard", "trim")
-ATTRIBUTE_MODES = ("keep_events", "remove_events", "mandatory", "forbidden")
+ATTRIBUTE_MODES = ("keep_events", "remove_events", "mandatory", "forbidden", "range")
 VARIATION_MODES = ("top_n", "min_cases", "selected")
 FOLLOWER_RELATIONS = ("directly", "eventually")
 
@@ -147,11 +150,32 @@ def filter_endpoints(df, start_activities=None, end_activities=None, mode="disca
     return ordered[mask].drop(columns="_pos")
 
 
-def filter_attribute(df, column, values, mode="keep_events"):
+def numeric_values(series):
+    """Nilai angka dari kolom (teks angka ikut dikonversi); None bila bukan kolom angka."""
+    if pd.api.types.is_bool_dtype(series) or pd.api.types.is_datetime64_any_dtype(series):
+        return None
+    numeric = pd.to_numeric(series, errors="coerce")
+    present = series.notna()
+    if not present.any() or numeric[present].isna().any():
+        return None
+    return numeric
+
+
+def filter_attribute(df, column, values, mode="keep_events", minimum=None, maximum=None):
     if mode not in ATTRIBUTE_MODES:
         raise ValueError(f"Mode attribute tidak dikenal: {mode}")
     if column not in df.columns:
         raise ValueError(f"Atribut '{column}' tidak ada di event log.")
+    if mode == "range":
+        numeric = numeric_values(df[column])
+        if numeric is None:
+            raise ValueError(f"Atribut '{column}' bukan angka sehingga tidak bisa difilter dengan rentang.")
+        hit = numeric.notna()
+        if minimum is not None:
+            hit &= numeric >= float(minimum)
+        if maximum is not None:
+            hit &= numeric <= float(maximum)
+        return _keep_cases(df, set(df.loc[hit, CASE]))
     chosen = set(str(v) for v in (values or []))
     hit = df[column].astype(str).isin(chosen) & df[column].notna()
     if mode == "keep_events":
@@ -201,7 +225,7 @@ _DISPATCH = {
     "timeframe": lambda df, f: filter_timeframe(df, f.get("start"), f.get("end"), f.get("mode", "intersecting")),
     "performance": lambda df, f: filter_performance(df, f.get("metric", "duration_days"), f.get("min"), f.get("max")),
     "endpoints": lambda df, f: filter_endpoints(df, f.get("start_activities"), f.get("end_activities"), f.get("mode", "discard")),
-    "attribute": lambda df, f: filter_attribute(df, f["column"], f.get("values"), f.get("mode", "keep_events")),
+    "attribute": lambda df, f: filter_attribute(df, f["column"], f.get("values"), f.get("mode", "keep_events"), f.get("min"), f.get("max")),
     "variation": lambda df, f: filter_variation(df, f.get("mode", "top_n"), f.get("n"), f.get("min_cases"), f.get("selected")),
     "follower": lambda df, f: filter_follower(df, f["source"], f["target"], f.get("relation", "eventually"), f.get("keep", True)),
 }
@@ -245,6 +269,11 @@ def _short(values, limit=3):
 def describe_filter(spec):
     kind = spec.get("type")
     if kind == "timeframe":
+        zone = spec.get("timezone")
+        if zone:
+            fmt = lambda v: to_local(v, zone).strftime("%Y-%m-%d %H:%M:%S") if v is not None else "…"
+            return (f"Timeframe [{spec.get('mode')}] {fmt(spec.get('start'))} s/d {fmt(spec.get('end'))}"
+                    f" ({describe_timezone(zone)})")
         fmt = lambda v: pd.Timestamp(v).strftime("%Y-%m-%d") if v is not None else "…"
         return f"Timeframe [{spec.get('mode')}] {fmt(spec.get('start'))} s/d {fmt(spec.get('end'))}"
     if kind == "performance":
@@ -254,6 +283,10 @@ def describe_filter(spec):
         return (f"Endpoints [{spec.get('mode')}] awal: {_short(spec.get('start_activities')) or 'semua'}; "
                 f"akhir: {_short(spec.get('end_activities')) or 'semua'}")
     if kind == "attribute":
+        if spec.get("mode") == "range":
+            bound = lambda v: f"{float(v):,.2f}".rstrip("0").rstrip(".") if v is not None else "…"
+            return (f"Attribute {spec.get('column')} [rentang angka, inklusif]: "
+                    f"{bound(spec.get('min'))} – {bound(spec.get('max'))}")
         return f"Attribute {spec.get('column')} [{spec.get('mode')}]: {_short(spec.get('values'))}"
     if kind == "variation":
         mode = spec.get("mode")

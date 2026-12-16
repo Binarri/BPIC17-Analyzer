@@ -25,6 +25,8 @@ from pathlib import Path
 import pandas as pd
 from lxml import etree
 
+from modules.timezones import detect_timezone, offsets_from_strings
+
 _TYPED = {"string", "date", "int", "float", "boolean", "id"}
 
 
@@ -99,7 +101,15 @@ def _convert_types(frame, types):
         kind = types.get(key, "string")
         series = frame[key]
         if kind == "date":
-            frame[key] = pd.to_datetime(series, utc=True, errors="coerce", format="ISO8601")
+            converted = pd.to_datetime(series, utc=True, errors="coerce", format="ISO8601")
+            if key == "time:timestamp":
+                try:
+                    frame.attrs["source_timezone"] = detect_timezone(
+                        converted, offsets_from_strings(series)
+                    )
+                except Exception:
+                    frame.attrs["source_timezone"] = None
+            frame[key] = converted
         elif kind == "int":
             numeric = pd.to_numeric(series, errors="coerce")
             frame[key] = numeric.astype("int64") if numeric.notna().all() else numeric.astype("float64")

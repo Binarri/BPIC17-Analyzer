@@ -890,9 +890,14 @@ class MainWindow(QMainWindow):
         self.filter_panel.filters_applied.connect(self.on_filters_applied)
         return self.filter_panel
 
-    def populate_filter_bounds(self, dataframe):
+    def populate_filter_bounds(self, dataframe, source_timezone=None):
         """Event log baru: tumpukan filter dikosongkan dan opsi diambil dari log ini."""
-        self.filter_panel.set_log(dataframe)
+        self.filter_panel.set_log(dataframe, source_timezone)
+
+    def source_timezone(self):
+        if self.active_data is None:
+            return None
+        return self.active_data["import"].get("source_timezone")
 
     def on_filters_applied(self, filtered, steps):
         """Terapkan hasil tumpukan filter ke seluruh halaman (None = log asli)."""
@@ -1329,6 +1334,7 @@ class MainWindow(QMainWindow):
         self.event_label.setText(f"Total Events: {imported['total_events']:,}")
         self.timestamp_label.setText(
             f"Event tanpa timestamp valid (dibuang): {imported['invalid_timestamp_events']:,}"
+            f"   |   Zona waktu asli: {imported.get('source_timezone') or 'tidak diketahui (dianggap UTC)'}"
         )
         optional = imported["available_optional"]
         self.optional_label.setText("Optional Attributes: " + (", ".join(optional) if optional else "None"))
@@ -1336,7 +1342,7 @@ class MainWindow(QMainWindow):
         self.attribute_list.clear()
         self.attribute_list.addItems(imported["available_columns"])
 
-        self.populate_filter_bounds(imported["dataframe"])
+        self.populate_filter_bounds(imported["dataframe"], imported.get("source_timezone"))
         self.prepare_rework_analysis(imported)
         self.load_case_explorer()
 
@@ -1795,7 +1801,7 @@ class MainWindow(QMainWindow):
         active = self.get_active_dataframe()
         self.log_generation += 1
         self.process_map_panel.set_log(active)
-        self.statistics_panel.set_log(active)
+        self.statistics_panel.set_log(active, self.source_timezone())
         if active is not None:
             suffix = " (terfilter)" if self.filtered_dataframe is not None else ""
             self.side_cases.setText(f"Cases: {active[CASE_COLUMN].nunique():,}{suffix}")

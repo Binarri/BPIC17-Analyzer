@@ -41,6 +41,7 @@ def import_xes(file_path):
     started = perf_counter()
 
     df = _read_xes(path)
+    source_timezone = df.attrs.get("source_timezone")
 
     print(
         f"[PERFORMANCE] XES reading: "
@@ -118,6 +119,7 @@ def import_xes(file_path):
         "available_columns": list(df.columns),
         "available_optional": optional,
         "invalid_timestamp_events": invalid_timestamps,
+        "source_timezone": source_timezone,
     }
 
     print(

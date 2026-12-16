@@ -36,8 +36,11 @@ from modules.filter_stack import (
     TIMESTAMP,
     apply_filter_stack,
     describe_filter,
+    numeric_values,
     variant_table,
 )
+from modules.timezones import UTC, local_wall_to_utc, to_local
+from modules.trace_index import case_traces
 
 MAX_ATTRIBUTE_VALUES = 2000
 MAX_VARIANTS_LISTED = 300
@@ -62,7 +65,9 @@ ATTRIBUTE_MODES = [
     ("remove_events", "Buang event terpilih"),
     ("mandatory", "Case wajib memuat nilai terpilih"),
     ("forbidden", "Buang case yang memuat nilai terpilih"),
+    ("range", "Rentang angka: simpan case dengan nilai min–maks (inklusif)"),
 ]
+EXTRA_ZONES = [("Asia/Jakarta", "WIB (Asia/Jakarta)")]
 
 
 def _multi_list(height=170):
@@ -103,6 +108,9 @@ class FilterStackWorker(QThread):
     def run(self):
         try:
             result, steps = apply_filter_stack(self.dataframe, self.filters)
+            if steps and not result.empty:
+                steps[-1]["activities"] = int(result[ACTIVITY].nunique())
+                steps[-1]["variants"] = int(case_traces(result, "\x1f").nunique())
             self.succeeded.emit(self.request_id, result, steps)
         except Exception as error:
             self.failed.emit(self.request_id, f"{type(error).__name__}: {error}")
@@ -117,6 +125,7 @@ class FilterPanel(QWidget):
         super().__init__(parent)
         self.raw_df = None
         self.current_df = None
+        self.source_timezone = None
         self.filters = []
         self.steps = []
         self._worker = None
@@ -182,17 +191,54 @@ class FilterPanel(QWidget):
     def _build_timeframe(self):
         w = QWidget()
         form = QFormLayout(w)
+        self.tf_zone = QComboBox()
+        self.tf_zone.addItem("UTC", UTC)
+        self.tf_zone.currentIndexChanged.connect(self._refresh_timeframe_bounds)
         self.tf_start = QDateTimeEdit()
         self.tf_end = QDateTimeEdit()
         for edit in (self.tf_start, self.tf_end):
-            edit.setDisplayFormat("yyyy-MM-dd HH:mm:ss")
+            edit.setDisplayFormat("yyyy-MM-dd HH:mm:ss.zzz")
             edit.setCalendarPopup(True)
+            # Nilai di kotak ini adalah jam dinding pada zona terpilih (Qt diberi
+            # zona UTC hanya agar tidak ikut mengubahnya ke zona komputer).
             edit.setTimeZone(QTimeZone.utc())
         self.tf_mode = _combo(TIMEFRAME_MODES)
-        form.addRow("Mulai (UTC):", self.tf_start)
-        form.addRow("Selesai (UTC):", self.tf_end)
+        form.addRow("Zona waktu:", self.tf_zone)
+        form.addRow("Mulai:", self.tf_start)
+        form.addRow("Selesai:", self.tf_end)
         form.addRow("Mode:", self.tf_mode)
+        note = QLabel("Mulai dan selesai inklusif, dibaca pada zona waktu terpilih.")
+        note.setStyleSheet("color:#64748B; background:transparent;")
+        form.addRow("", note)
         return w
+
+    def _zone(self):
+        return self.tf_zone.currentData() or UTC
+
+    def _fill_zones(self):
+        self.tf_zone.blockSignals(True)
+        self.tf_zone.clear()
+        source = self.source_timezone
+        if source and source != UTC:
+            self.tf_zone.addItem(f"Zona waktu asli log ({source})", source)
+        self.tf_zone.addItem("UTC", UTC)
+        for zone, label in EXTRA_ZONES:
+            if zone != source:
+                self.tf_zone.addItem(label, zone)
+        self.tf_zone.setCurrentIndex(0)
+        self.tf_zone.blockSignals(False)
+
+    def _refresh_timeframe_bounds(self, *_):
+        df = self._active()
+        if df is None or df.empty:
+            return
+        ts = df[TIMESTAMP]
+        lo, hi = ts.min(), ts.max()
+        for edit, value in ((self.tf_start, lo), (self.tf_end, hi)):
+            if pd.notna(value):
+                wall = to_local(value, self._zone()).tz_localize(None)
+                msecs = int((wall - pd.Timestamp("1970-01-01")) / pd.Timedelta(milliseconds=1))
+                edit.setDateTime(QDateTime.fromMSecsSinceEpoch(msecs, QTimeZone.utc()))
 
     def _build_performance(self):
         w = QWidget()
@@ -241,10 +287,36 @@ class FilterPanel(QWidget):
         form.addRow("Atribut:", self.at_column)
         form.addRow("Mode:", self.at_mode)
         layout.addLayout(form)
-        layout.addWidget(QLabel("Nilai (pilih satu atau lebih; angka = jumlah event):"))
+        self.at_mode.currentIndexChanged.connect(self._update_attribute_mode)
+        self.at_values_label = QLabel("Nilai (pilih satu atau lebih; angka = jumlah event):")
+        layout.addWidget(self.at_values_label)
         self.at_values = _multi_list(220)
         layout.addWidget(self.at_values)
+        self.at_range_box = QWidget()
+        range_form = QFormLayout(self.at_range_box)
+        range_form.setContentsMargins(0, 0, 0, 0)
+        self.at_min = QDoubleSpinBox()
+        self.at_max = QDoubleSpinBox()
+        for spin in (self.at_min, self.at_max):
+            spin.setDecimals(2)
+            spin.setRange(-1e15, 1e15)
+            spin.setGroupSeparatorShown(True)
+        self.at_range_info = QLabel("")
+        self.at_range_info.setWordWrap(True)
+        self.at_range_info.setStyleSheet("color:#64748B; background:transparent;")
+        range_form.addRow("Minimum (≥):", self.at_min)
+        range_form.addRow("Maksimum (≤):", self.at_max)
+        range_form.addRow("", self.at_range_info)
+        layout.addWidget(self.at_range_box)
+        layout.addStretch()
+        self._update_attribute_mode()
         return w
+
+    def _update_attribute_mode(self, *_):
+        is_range = self.at_mode.currentData() == "range"
+        self.at_values_label.setVisible(not is_range)
+        self.at_values.setVisible(not is_range)
+        self.at_range_box.setVisible(is_range)
 
     def _build_variation(self):
         w = QWidget()
@@ -281,10 +353,12 @@ class FilterPanel(QWidget):
         form.addRow("Aksi:", self.fo_keep)
         return w
 
-    def set_log(self, dataframe):
+    def set_log(self, dataframe, source_timezone=None):
         """Dipanggil saat event log baru diimpor: tumpukan dikosongkan."""
         self.raw_df = dataframe
         self.current_df = dataframe
+        self.source_timezone = source_timezone
+        self._fill_zones()
         self.filters, self.steps = [], []
         self._request_id += 1
         self.setEnabled(dataframe is not None)
@@ -298,12 +372,7 @@ class FilterPanel(QWidget):
         df = self._active()
         if df is None or df.empty:
             return
-        ts = df[TIMESTAMP]
-        lo, hi = ts.min(), ts.max()
-        if pd.notna(lo):
-            self.tf_start.setDateTime(QDateTime.fromSecsSinceEpoch(int(lo.timestamp()), QTimeZone.utc()))
-        if pd.notna(hi):
-            self.tf_end.setDateTime(QDateTime.fromSecsSinceEpoch(int(hi.timestamp()) + 1, QTimeZone.utc()))
+        self._refresh_timeframe_bounds()
 
         ordered = df.sort_values([CASE, TIMESTAMP], kind="stable")
         grouped = ordered.groupby(CASE, sort=False)[ACTIVITY]
@@ -321,8 +390,7 @@ class FilterPanel(QWidget):
         for col in df.columns:
             if col in (CASE, TIMESTAMP) or col.startswith("_"):
                 continue
-            if df[col].nunique(dropna=True) <= MAX_ATTRIBUTE_VALUES:
-                self.at_column.addItem(col)
+            self.at_column.addItem(col)
         self.at_column.setCurrentText(current_col if current_col else ACTIVITY)
         self.at_column.blockSignals(False)
         self._refresh_attribute_values()
@@ -337,7 +405,22 @@ class FilterPanel(QWidget):
         if df is None or not col or col not in df.columns:
             self.at_values.clear()
             return
-        _fill_counts(self.at_values, df[col].dropna().astype(str).value_counts())
+        counts = df[col].dropna().astype(str).value_counts()
+        _fill_counts(self.at_values, counts.head(MAX_ATTRIBUTE_VALUES))
+        if len(counts) > MAX_ATTRIBUTE_VALUES:
+            self.at_values_label.setText(
+                f"Nilai ({MAX_ATTRIBUTE_VALUES:,} terbanyak dari {len(counts):,}; angka = jumlah event):"
+            )
+        else:
+            self.at_values_label.setText("Nilai (pilih satu atau lebih; angka = jumlah event):")
+        numeric = numeric_values(df[col])
+        if numeric is None:
+            self.at_range_info.setText("Atribut ini bukan angka; mode rentang tidak bisa dipakai.")
+        else:
+            lo, hi = float(numeric.min()), float(numeric.max())
+            self.at_min.setValue(lo)
+            self.at_max.setValue(hi)
+            self.at_range_info.setText(f"Rentang di log aktif: {lo:,.2f} – {hi:,.2f}")
 
     def _refresh_performance_bounds(self):
         df = self._active()
@@ -374,8 +457,15 @@ class FilterPanel(QWidget):
     def current_spec(self):
         kind = self.type_combo.currentData()
         if kind == "timeframe":
-            to_ts = lambda edit: pd.Timestamp(edit.dateTime().toSecsSinceEpoch(), unit="s", tz="UTC")
-            return {"type": "timeframe", "start": to_ts(self.tf_start), "end": to_ts(self.tf_end), "mode": self.tf_mode.currentData()}
+            zone = self._zone()
+            to_ts = lambda edit: local_wall_to_utc(
+                pd.Timestamp(edit.dateTime().toMSecsSinceEpoch(), unit="ms"), zone
+            )
+            start, end = to_ts(self.tf_start), to_ts(self.tf_end)
+            if start > end:
+                raise ValueError("Waktu mulai harus sebelum waktu selesai.")
+            return {"type": "timeframe", "start": start, "end": end,
+                    "mode": self.tf_mode.currentData(), "timezone": zone}
         if kind == "performance":
             return {"type": "performance", "metric": self.pf_metric.currentData(), "min": self.pf_min.value(), "max": self.pf_max.value()}
         if kind == "endpoints":
@@ -383,6 +473,15 @@ class FilterPanel(QWidget):
             if not starts and not ends:
                 raise ValueError("Pilih minimal satu aktivitas awal atau akhir.")
             return {"type": "endpoints", "start_activities": starts, "end_activities": ends, "mode": self.ep_mode.currentData()}
+        if kind == "attribute" and self.at_mode.currentData() == "range":
+            column = self.at_column.currentText()
+            df = self._active()
+            if df is None or column not in df.columns or numeric_values(df[column]) is None:
+                raise ValueError(f"Atribut '{column}' bukan angka; pilih atribut angka untuk mode rentang.")
+            low, high = self.at_min.value(), self.at_max.value()
+            if low > high:
+                raise ValueError("Nilai minimum harus ≤ maksimum.")
+            return {"type": "attribute", "column": column, "values": [], "mode": "range", "min": low, "max": high}
         if kind == "attribute":
             values = _selected_values(self.at_values)
             if not values:
@@ -477,7 +576,10 @@ class FilterPanel(QWidget):
             self.summary_label.setText(f"Tanpa filter: {raw_cases:,} case, {raw_events:,} event (100%).")
         elif self.steps:
             last = self.steps[-1]
+            extra = ""
+            if "activities" in last:
+                extra = f" Aktivitas unik: {last['activities']:,} · Varian: {last['variants']:,}."
             self.summary_label.setText(
                 f"Log aktif: {last['cases']:,} dari {raw_cases:,} case ({last['case_pct']:.2f}%), "
-                f"{last['events']:,} dari {raw_events:,} event."
+                f"{last['events']:,} dari {raw_events:,} event.{extra}"
             )
